@@ -157,10 +157,26 @@
     $: futureNames = futureComponents.map(componentName).join(', ');
 
     // What-if planner: a slider per Future component (the % you plan to score).
-    // ponytail: kept in memory only, not saved — it resets on reload. Persist if people ask.
-    let plan: Record<string, number> = {};
-    let locks: Record<string, boolean> = {};
-    let targetLocked = true;
+    // Edited as local maps for simple bindings; mirrored into the course so it's saved.
+    let plan: Record<string, number> = Object.fromEntries(
+        course.components.filter((c) => c.plannedPct != null).map((c) => [c.id, c.plannedPct as number])
+    );
+    let locks: Record<string, boolean> = Object.fromEntries(
+        course.components.map((c) => [c.id, !!c.planLocked])
+    );
+    let targetLocked = course.targetLocked ?? true;
+
+    // Takes the values as arguments (not reading `course` here) so writing
+    // `course` back doesn't re-trigger this statement.
+    $: persistPlan(plan, locks, targetLocked);
+    function persistPlan(p: typeof plan, l: typeof locks, tl: boolean) {
+        for (const c of course.components) {
+            c.plannedPct = c.isFuture ? p[c.id] : undefined;
+            c.planLocked = c.isFuture && l[c.id] ? true : undefined;
+        }
+        course.targetLocked = tl;
+        course = course;
+    }
     // With a locked target, sliders must keep adding up to it; otherwise they move freely.
     $: planning = targetLocked && target > 0;
     $: gradedWeight = totalWeightage(gradedComponents);
@@ -188,9 +204,14 @@
                 locked: !!locks[c.id]
             })
         );
-        plan = planning
-            ? rebalancePlan(base, pointsNeeded)
-            : Object.fromEntries(base.map((b) => [b.id, b.value]));
+        // Keep saved/current positions if they still add up to the target.
+        const planned = base.reduce((sum, b) => sum + (b.weight * b.value) / 100, 0);
+        const stillAddsUp =
+            base.every((b) => plan[b.id] != null) && Math.abs(planned - pointsNeeded) < 0.01;
+        plan =
+            planning && !stillAddsUp
+                ? rebalancePlan(base, pointsNeeded)
+                : Object.fromEntries(base.map((b) => [b.id, b.value]));
     }
 
     // Reactive (not a plain function) so the template re-reads ranges when sliders move.

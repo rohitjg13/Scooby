@@ -60,6 +60,10 @@ export interface GradedComponent {
 	order: number;
 	/** User-given name, only used when type is 'Other'. */
 	customName?: string;
+	/** Future components only: the % the student plans to score (what-if slider). */
+	plannedPct?: number;
+	/** Future components only: slider is locked and won't re-balance. */
+	planLocked?: boolean;
 }
 
 export interface Course {
@@ -69,6 +73,8 @@ export interface Course {
 	components: GradedComponent[];
 	/** The percentage the student is aiming for in this course. */
 	targetPct: number;
+	/** Keep the Future sliders adding up to the target. Defaults to true. */
+	targetLocked?: boolean;
 }
 
 export function createEmptyIteration(id: string): MarksIteration {
