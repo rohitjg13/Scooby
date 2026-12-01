@@ -32,6 +32,8 @@ const ICONS = {
 	minors: '<path d="M12 3.5 22 8.5l-10 5-10-5 10-5z"/><path d="M6 11v5.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V11"/>',
 	// gpa: a gradesheet with rows of marks
 	gpa: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h2M12 11h2"/><path d="M8 15h2M12 15h2"/><path d="M8 18h2M12 18h2"/>',
+	// grade predictor: a rising line chart (same as its home tile)
+	grade: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/><path d="M15 8h5v5"/>',
 	// attendance: a clock face with a tick
 	attendance: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
 	// form: a sheet with lines and a pencil
@@ -48,6 +50,7 @@ const PAGES = [
 	{ slug: "changes", title: "Timetable Changes", subtitle: "Every timetable revision, version by version", icon: "changes" },
 	{ slug: "fill", title: "Please fill this form", subtitle: "It only takes a minute", icon: "form" },
 	{ slug: "gpa", title: "GPA Calculator", subtitle: "Work out your SGPA & CGPA, semester by semester", icon: "gpa" },
+	{ slug: "grade-pred", title: "Grade Predictor", subtitle: "See what you need in what's left to hit your target", icon: "grade" },
 	{ slug: "attendance-calculator", title: "Attendance Calculator", subtitle: "How far behind you are, and how much you can skip", icon: "attendance" },
 	{ slug: "academic-calendar", title: "Academic Calendar", subtitle: "Holidays, exams & deadlines, all in one place", icon: "calendar" },
 	{ slug: "minors", title: "Minors", subtitle: "Every minor on offer, with courses & credits", icon: "minors" },
