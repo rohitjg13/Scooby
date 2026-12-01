@@ -61,6 +61,7 @@
 </script>
 
 <div class="predictor-wrap">
+	<a href="/" class="back" title="Back to Scooby home">← Home</a>
 	<header class="hero">
 		<p class="eyebrow">Grades</p>
 		<h1>Grade Predictor</h1>
@@ -134,6 +135,21 @@
 		margin: 0 auto;
 		padding: 5rem 3rem 3rem;
 		box-sizing: border-box;
+	}
+
+	/* Same look as the other pages' "← Home" link; sits top-left above the centered hero. */
+	.back {
+		position: absolute;
+		top: 2rem;
+		left: 3rem;
+		font-family: var(--font-mono, monospace);
+		font-size: 0.8rem;
+		color: var(--text-secondary, #9ca3af);
+		text-decoration: none;
+	}
+	.back:hover,
+	.back:focus-visible {
+		color: var(--text, #f5f5f5);
 	}
 
 	.hero {
@@ -376,6 +392,10 @@
 	@media (max-width: 640px) {
 		.predictor-wrap {
 			padding: 3rem 1rem 2rem;
+		}
+		.back {
+			top: 1rem;
+			left: 1rem;
 		}
 		.courses-grid {
 			grid-template-columns: 1fr;
