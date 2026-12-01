@@ -34,26 +34,6 @@
 		</a>
 	</article>
 
-	<div class="pair">
-		<article class="card">
-			<p class="tag">Shaped it</p>
-			<h2>Rakshith Aravindan</h2>
-			<p class="role">Academic secretary</p>
-			<p class="blurb">
-				He's been sending suggestions and corrections since the site joined the
-				committee. A good number of the features and improvements here started
-				with something he pointed out.
-			</p>
-		</article>
-
-		<article class="card">
-			<p class="tag">Made the Grade Predictor</p>
-			<h2>Pakhi Sinha</h2>
-			<p class="role">Technical team · Academic Committee</p>
-			<p class="blurb">Worked on the Grade Predictor.</p>
-		</article>
-	</div>
-
 	<article class="card team">
 		<p class="tag">The team</p>
 		<h2 class="org-name">
@@ -65,6 +45,26 @@
 			The student team Scooby runs under. They work on the site as well, and in
 			future more of what gets built here will come from them.
 		</p>
+
+		<div class="pair">
+			<article class="card member">
+				<p class="tag">Shaped it</p>
+				<h2>Rakshith Aravindan</h2>
+				<p class="role">Academic secretary</p>
+				<p class="blurb">
+					He's been sending suggestions and corrections since the site joined the
+					committee. A good number of the features and improvements here started
+					with something he pointed out.
+				</p>
+			</article>
+
+			<article class="card member">
+				<p class="tag">Made the Grade Predictor</p>
+				<h2>Pakhi Sinha</h2>
+				<p class="role">Technical team · Academic Committee</p>
+				<p class="blurb">Worked on the Grade Predictor.</p>
+			</article>
+		</div>
 	</article>
 
 	<p class="note">
@@ -213,6 +213,20 @@
 		margin-top: 1rem;
 	}
 
+	/* People inside the team box: a step darker so they read as nested. */
+	.team .pair {
+		margin-top: 1.5rem;
+	}
+
+	.card.member {
+		background: var(--bg);
+		padding: 1.4rem 1.3rem;
+	}
+
+	.card.member:hover {
+		background: var(--bg-card);
+	}
+
 	/* Three names deep, so it sits a size below a person's name. */
 	.card h2.org-name {
 		font-size: clamp(1.15rem, 2.6vw, 1.45rem);
@@ -287,6 +301,14 @@
 
 		.team {
 			margin-top: 0.75rem;
+		}
+
+		.team .pair {
+			margin-top: 1rem;
+		}
+
+		.card.member {
+			padding: 1.1rem 1rem;
 		}
 
 		.note {
