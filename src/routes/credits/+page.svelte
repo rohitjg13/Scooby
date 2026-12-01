@@ -13,8 +13,8 @@
 	<header>
 		<h1>Credits</h1>
 		<p class="lede">
-			Scooby started as one student's side project. It's still built by the same
-			person, now under the Academic Committee.
+			Scooby started as one student's side project. It's still mostly built by the
+			same person, now under the Academic Committee.
 		</p>
 	</header>
 
@@ -36,19 +36,6 @@
 
 	<div class="pair">
 		<article class="card">
-			<p class="tag">The team</p>
-			<h2 class="org-name">
-				Student Council<span class="thin"> · </span>Academic Committee<span class="thin">
-					·
-				</span>Technical&nbsp;Team
-			</h2>
-			<p class="blurb">
-				The student team Scooby runs under. They work on the site as well, and in
-				future more of what gets built here will come from them.
-			</p>
-		</article>
-
-		<article class="card">
 			<p class="tag">Shaped it</p>
 			<h2>Rakshith Aravindan</h2>
 			<p class="role">Academic secretary</p>
@@ -58,7 +45,27 @@
 				with something he pointed out.
 			</p>
 		</article>
+
+		<article class="card">
+			<p class="tag">Made the Grade Predictor</p>
+			<h2>Pakhi Sinha</h2>
+			<p class="role">Technical team · Academic Committee</p>
+			<p class="blurb">Worked on the Grade Predictor.</p>
+		</article>
 	</div>
+
+	<article class="card team">
+		<p class="tag">The team</p>
+		<h2 class="org-name">
+			Student Council<span class="thin"> · </span>Academic Committee<span class="thin">
+				·
+			</span>Technical&nbsp;Team
+		</h2>
+		<p class="blurb">
+			The student team Scooby runs under. They work on the site as well, and in
+			future more of what gets built here will come from them.
+		</p>
+	</article>
 
 	<p class="note">
 		Something wrong, or something missing? Take it to the Academic Committee, or
@@ -202,6 +209,10 @@
 		font-weight: 400;
 	}
 
+	.team {
+		margin-top: 1rem;
+	}
+
 	/* Three names deep, so it sits a size below a person's name. */
 	.card h2.org-name {
 		font-size: clamp(1.15rem, 2.6vw, 1.45rem);
@@ -271,6 +282,10 @@
 		.pair {
 			grid-template-columns: 1fr;
 			gap: 0.75rem;
+			margin-top: 0.75rem;
+		}
+
+		.team {
 			margin-top: 0.75rem;
 		}
 
