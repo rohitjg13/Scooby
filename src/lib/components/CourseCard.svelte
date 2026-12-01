@@ -20,7 +20,10 @@
         totalWeightage,
         studentTotalPct,
         classAvgTotalPct,
-        // computeComponentScore
+        rebalancePlan,
+        sliderRange,
+        projectedTotal,
+        type PlanSlider
     } from '$lib/gradeCalculations';
     import { generateId } from '$lib/id';
     import ProgressChart from '$lib/components/ProgressChart.svelte';
@@ -152,6 +155,64 @@
     $: pointsNeeded = target - studentTotal;
     $: avgNeeded = futureWeight > 0 ? (pointsNeeded / futureWeight) * 100 : null;
     $: futureNames = futureComponents.map(componentName).join(', ');
+
+    // What-if planner: a slider per Future component (the % you plan to score).
+    // ponytail: kept in memory only, not saved — it resets on reload. Persist if people ask.
+    let plan: Record<string, number> = {};
+    let locks: Record<string, boolean> = {};
+    let targetLocked = true;
+    // With a locked target, sliders must keep adding up to it; otherwise they move freely.
+    $: planning = targetLocked && target > 0;
+    $: gradedWeight = totalWeightage(gradedComponents);
+    // No target: start every slider at the average you've scored so far.
+    $: defaultPct = gradedWeight > 0 ? Math.min(100, (studentTotal / gradedWeight) * 100) : 0;
+    $: sliders = futureComponents.map(
+        (c): PlanSlider => ({
+            id: c.id,
+            weight: Number(c.weightage) || 0,
+            value: plan[c.id] ?? defaultPct,
+            locked: !!locks[c.id]
+        })
+    );
+    $: projected = projectedTotal(studentTotal, sliders);
+
+    // Re-split whenever the target, marks or Future components change.
+    $: planKey = JSON.stringify(futureComponents.map((c) => [c.id, c.weightage]));
+    $: planKey, planning, pointsNeeded, defaultPct, resetPlan();
+    function resetPlan() {
+        const base = futureComponents.map(
+            (c): PlanSlider => ({
+                id: c.id,
+                weight: Number(c.weightage) || 0,
+                value: plan[c.id] ?? defaultPct,
+                locked: !!locks[c.id]
+            })
+        );
+        plan = planning
+            ? rebalancePlan(base, pointsNeeded)
+            : Object.fromEntries(base.map((b) => [b.id, b.value]));
+    }
+
+    // Reactive (not a plain function) so the template re-reads ranges when sliders move.
+    $: rangeFor = (id: string): [number, number] =>
+        planning ? sliderRange(sliders, pointsNeeded, id) : [0, 100];
+
+    function onSlide(id: string, input: HTMLInputElement) {
+        let value = Number(input.value);
+        if (!planning) {
+            plan = { ...plan, [id]: value };
+            return;
+        }
+        // Only allow values the other unlocked sliders can make up for.
+        const [lo, hi] = rangeFor(id);
+        value = Math.min(hi, Math.max(lo, value));
+        input.value = String(value);
+        plan = rebalancePlan(
+            sliders.map((s) => (s.id === id ? { ...s, value } : s)),
+            pointsNeeded,
+            id
+        );
+    }
         // Every individual mark from non-future components, in the student-chosen order.
     $: orderedMarks = course.components
         .filter((c) => !c.isFuture)
@@ -214,6 +275,12 @@
                 bind:value={course.targetPct}
             />
             <span class="slash">%</span>
+            {#if futureComponents.length > 0}
+                <label class="lock-check" title="Keep the Future sliders adding up to your target">
+                    <input type="checkbox" bind:checked={targetLocked} />
+                    Lock target
+                </label>
+            {/if}
         </div>
     </div>
 	{#if course.targetPct > 100}
@@ -401,7 +468,34 @@
 						{/each}
                     </div>
             {:else}
-                <p class="future-note">Future component — nothing to track yet.</p>
+                {#if !(Number(comp.weightage) > 0)}
+                    <p class="future-note">Set a weightage to plan what to score here.</p>
+                {:else}
+                    {@const [lo, hi] = rangeFor(comp.id)}
+                    {@const pinned = planning && (locks[comp.id] || hi - lo < 0.01)}
+                    {@const value = plan[comp.id] ?? 0}
+                    <div class="plan-row">
+                        <span class="field-label">Plan to score</span>
+                        <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="any"
+                            class="plan-slider"
+                            aria-label="Planned score for {componentName(comp)}"
+                            title={pinned && !locks[comp.id] ? 'Unlock another slider or the target to move this one' : ''}
+                            style="--fill: {value}%"
+                            disabled={pinned}
+                            {value}
+                            on:input={(e) => onSlide(comp.id, e.currentTarget)}
+                        />
+                        <span class="plan-value">{Math.round(value)}%</span>
+                        <label class="lock-check">
+                            <input type="checkbox" bind:checked={locks[comp.id]} />
+                            Lock
+                        </label>
+                    </div>
+                {/if}
             {/if}
         </div>
     {/each}
@@ -418,7 +512,12 @@
         <div class="total-box">
             <span class="total-label">Total</span>
             <span class="total-value student">{studentTotal.toFixed(2)}%</span>
-            {#if target > 0}
+            {#if futureComponents.length > 0 && !planning}
+                <p class="target-hint">
+                    With these planned scores you'd finish at <strong>{projected.toFixed(1)}%</strong>{#if target > 0}
+                        {' '}(target {target}%){/if}.
+                </p>
+            {:else if target > 0}
                 <p class="target-hint">
                     {#if pointsNeeded <= 0}
                         ✓ {target}% target reached
@@ -704,6 +803,63 @@
 		margin: 0;
 	} */
 
+	.plan-row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.plan-slider {
+		flex: 1;
+		min-width: 0;
+		height: 6px;
+		appearance: none;
+		border-radius: 999px;
+		background: linear-gradient(
+			to right,
+			#60a5fa var(--fill),
+			var(--border, #2e2e2e) var(--fill)
+		);
+		cursor: pointer;
+	}
+	.plan-slider::-webkit-slider-thumb {
+		appearance: none;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: #f5f5f5;
+		border: 2px solid #60a5fa;
+	}
+	.plan-slider::-moz-range-thumb {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #f5f5f5;
+		border: 2px solid #60a5fa;
+	}
+	.plan-slider:disabled {
+		cursor: not-allowed;
+		opacity: 0.55;
+	}
+	.plan-value {
+		min-width: 3.2ch;
+		text-align: right;
+		font-weight: 700;
+		color: #60a5fa;
+	}
+	.lock-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		font-family: var(--font-mono, monospace);
+		font-size: 0.72rem;
+		color: var(--text-secondary, #d1d5db);
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.lock-check input {
+		accent-color: #60a5fa;
+	}
+
 	.future-note {
 		color: var(--text-muted, #6b7280);
 		font-size: 0.82rem;
@@ -961,6 +1117,13 @@
 		}
 		.marks-error {
 			padding-left: 0;
+		}
+		.plan-row {
+			flex-wrap: wrap;
+			row-gap: 0.4rem;
+		}
+		.plan-row .field-label {
+			width: 100%;
 		}
 
 		.totals {

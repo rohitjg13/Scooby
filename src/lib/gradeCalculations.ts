@@ -87,3 +87,60 @@ export function classAvgTotalPct(components: GradedComponent[]): number {
 	}, 0);
 }
 
+
+// ---------------------------------------------------------------------------
+// Future-component planner: one slider per Future component, each the % the
+// student plans to score in it. Contribution to the final grade = weight * % / 100.
+
+export interface PlanSlider {
+	id: string;
+	weight: number;
+	value: number;
+	locked: boolean;
+}
+
+const clampPct = (v: number) => Math.min(100, Math.max(0, v));
+const contribution = (s: PlanSlider) => (s.weight * s.value) / 100;
+
+/**
+ * Re-splits `pointsNeeded` (target minus current total, in grade %) across the
+ * sliders that are neither locked nor `pinnedId`: they all get the same %,
+ * clamped to 0..100. Locked/pinned sliders keep their value.
+ */
+export function rebalancePlan(
+	sliders: PlanSlider[],
+	pointsNeeded: number,
+	pinnedId?: string
+): Record<string, number> {
+	const isFixed = (s: PlanSlider) => s.locked || s.id === pinnedId;
+	const fixedPoints = sliders.filter(isFixed).reduce((sum, s) => sum + contribution(s), 0);
+	const free = sliders.filter((s) => !isFixed(s));
+	const freeWeight = free.reduce((sum, s) => sum + s.weight, 0);
+	const share = freeWeight > 0 ? clampPct(((pointsNeeded - fixedPoints) / freeWeight) * 100) : 0;
+	return Object.fromEntries(sliders.map((s) => [s.id, isFixed(s) ? s.value : share]));
+}
+
+/**
+ * Range slider `id` can move through while the other unlocked sliders can
+ * still make up the difference without leaving 0..100.
+ */
+export function sliderRange(
+	sliders: PlanSlider[],
+	pointsNeeded: number,
+	id: string
+): [number, number] {
+	const self = sliders.find((s) => s.id === id);
+	if (!self || self.weight <= 0) return [0, 100];
+	const others = sliders.filter((s) => s.id !== id);
+	const lockedPoints = others.filter((s) => s.locked).reduce((sum, s) => sum + contribution(s), 0);
+	const freeWeight = others.filter((s) => !s.locked).reduce((sum, s) => sum + s.weight, 0);
+	const rest = pointsNeeded - lockedPoints; // what self + free others must cover
+	const lo = clampPct(((rest - freeWeight) / self.weight) * 100);
+	const hi = clampPct((rest / self.weight) * 100);
+	return lo <= hi ? [lo, hi] : [hi, hi];
+}
+
+/** Final grade if every slider's plan comes true. */
+export function projectedTotal(currentTotal: number, sliders: PlanSlider[]): number {
+	return currentTotal + sliders.reduce((sum, s) => sum + contribution(s), 0);
+}
