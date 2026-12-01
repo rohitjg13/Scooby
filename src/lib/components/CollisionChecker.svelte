@@ -126,7 +126,7 @@
 		if (!node) return;
 
 		try {
-			const dataUrl = await toPng(node, { backgroundColor: "#000000" });
+			const dataUrl = await toPng(node, { backgroundColor: "#08080a" });
 			const cleanBatch = ($currentBatches.join("_") || "custom").replace(
 				/[^a-z0-9]/gi,
 				"_",
@@ -302,10 +302,16 @@
 		selectedCourseDetails = course;
 	}
 
-	// Saved state is per-semester: bumping this sends everyone back to the
-	// batch screen instead of restoring codes that no longer exist.
-	const STORE_VERSION = "monsoon26";
+	// Saved picks are per-semester. Bump this only when the sheet changes so
+	// much that saved codes are meaningless (a new semester) — a routine
+	// timetable update is handled by re-resolving picks against the new rows
+	// after the fetch below, so nobody gets sent back to the batch screen.
+	const STORE_VERSION = "monsoon26r21";
 	const key = (name: string) => `scooby_${STORE_VERSION}_${name}`;
+	// Your batch is who you are, not what you picked, so it lives outside the
+	// version and survives every bump.
+	const BATCH_KEY = "scooby_batches_kept";
+	const NOBATCH_KEY = "scooby_nobatch_kept";
 
 	// Past the batch screen, either with a batch or on an empty slate
 	let inApp = $derived($currentBatches.length > 0 || skipBatch);
@@ -316,24 +322,40 @@
 
 		// Restore state from localStorage
 		try {
-			// Last semester's saved batches and courses no longer exist in
-			// this sheet, so drop them rather than restoring a timetable of
-			// codes that are gone.
-			for (const stale of [
-				"scooby_batch",
-				"scooby_batches",
-				"scooby_selected",
-				"scooby_swapped",
-				"scooby_excluded",
-			])
-				localStorage.removeItem(stale);
+			// Batch first: it may still be under an older version's key, so
+			// pick up whatever the last visit wrote before the sweep below
+			// throws that version away.
+			const fromAnyVersion = (suffix: string) => {
+				const k = Object.keys(localStorage).find(
+					(k) =>
+						k.startsWith("scooby_monsoon") &&
+						k.endsWith(`_${suffix}`),
+				);
+				return k ? localStorage.getItem(k) : null;
+			};
+			const savedBatches =
+				localStorage.getItem(BATCH_KEY) ?? fromAnyVersion("batches");
+			const savedNobatch =
+				localStorage.getItem(NOBATCH_KEY) ?? fromAnyVersion("nobatch");
 
-			const savedBatches = localStorage.getItem(key("batches"));
+			// Every other version's picks are last semester's codes, gone from
+			// this sheet, so drop them rather than restoring a timetable of
+			// courses that no longer exist. The batch keys are not versioned
+			// and are left alone.
+			for (const k of Object.keys(localStorage))
+				if (
+					k.startsWith("scooby_") &&
+					k !== BATCH_KEY &&
+					k !== NOBATCH_KEY &&
+					!k.startsWith(`scooby_${STORE_VERSION}_`)
+				)
+					localStorage.removeItem(k);
+
 			if (savedBatches) {
 				currentBatches.set(JSON.parse(savedBatches));
 			}
 
-			skipBatch = localStorage.getItem(key("nobatch")) === "1";
+			skipBatch = savedNobatch === "1";
 			// No batch means nothing is "open to you", so start unfiltered
 			if (skipBatch) showNonUWE = true;
 
@@ -366,10 +388,11 @@
 			const response = await fetch("/api/timetable?v=2");
 			const data = await response.json();
 
-			if (data.error) {
+		if (data.error) {
 				error = data.error;
 			} else {
 				allCourses.set(data.courses);
+				reconcileSaved(data.courses);
 			}
 		} catch (e) {
 			error = "Failed to load timetable data";
@@ -378,14 +401,27 @@
 		}
 	});
 
+	// The sheet moved on since these picks were saved: re-take each saved
+	// course from the fresh rows so its times, rooms and faculty update, and
+	// codes that are gone simply drop out. A swap pointing at a section that
+	// no longer exists would render as nothing, so it falls back to the
+	// original. Batch and everything else is kept.
+	function reconcileSaved(courses: Course[]) {
+		const live = new Set(courses.map((c) => c.courseCode));
+		selectedCourses.update((saved) => {
+			const codes = new Set(saved.map((c) => c.courseCode));
+			return courses.filter((c) => codes.has(c.courseCode));
+		});
+		swappedCourseCodes = new Map(
+			[...swappedCourseCodes].filter(([, to]) => live.has(to)),
+		);
+	}
+
 	// Persist state changes
 	$effect(() => {
 		if (stateLoaded) {
-			localStorage.setItem(
-				key("batches"),
-				JSON.stringify($currentBatches),
-			);
-			localStorage.setItem(key("nobatch"), skipBatch ? "1" : "0");
+			localStorage.setItem(BATCH_KEY, JSON.stringify($currentBatches));
+			localStorage.setItem(NOBATCH_KEY, skipBatch ? "1" : "0");
 		}
 	});
 
@@ -444,9 +480,36 @@
 			.slice(0, 15);
 	}
 
+	// A finished code can still be the start of others — ECE21 keeps matching
+	// ECE210 — so the list stays open until it is dismissed. Only a code that
+	// is already a batch can be dismissed; a half-typed one still needs help.
+	let dismissedSuggestions = $state<number[]>([]);
+
+	function dismissSuggestions(index: number) {
+		const typed = (batchInputs[index] ?? "").trim().toUpperCase();
+		if (!getAllBatches().includes(typed)) return false;
+		if (!dismissedSuggestions.includes(index))
+			dismissedSuggestions = [...dismissedSuggestions, index];
+		return true;
+	}
+
+	// Typing again means they are still looking for something
+	function reopenSuggestions(index: number) {
+		dismissedSuggestions = dismissedSuggestions.filter((i) => i !== index);
+	}
+
+	// A tap anywhere off the inputs puts the list away
+	function handleBatchClick(e: MouseEvent) {
+		if (inApp) return;
+		const target = e.target as HTMLElement | null;
+		if (target?.id?.startsWith("batch-input-")) return;
+		batchInputs.forEach((_, i) => dismissSuggestions(i));
+	}
+
 	function selectBatch(batch: string, index: number) {
 		batchInputs[index] = batch;
 		batchError = "";
+		dismissSuggestions(index);
 
 		// Auto-focus next input or blur
 		setTimeout(() => {
@@ -469,6 +532,8 @@
 
 	function removeBatchInput(index: number) {
 		batchInputs = batchInputs.filter((_, i) => i !== index);
+		// indices shifted, so the dismissals no longer point anywhere useful
+		dismissedSuggestions = [];
 	}
 
 	function handleBatchSubmit() {
@@ -498,10 +563,13 @@
 		selectedCourses.update((courses) =>
 			courses.filter((c) => c.courseCode !== course.courseCode),
 		);
+		// Otherwise a re-added course would silently come back swapped
+		resetSwap(course.courseCode);
 	}
 
+	// Swapped-to sections are still "added" — compare against the effective list
 	function isSelected(course: Course): boolean {
-		return $selectedCourses.some(
+		return getEffectiveCoursesList($selectedCourses).some(
 			(c) => c.courseCode === course.courseCode,
 		);
 	}
@@ -703,8 +771,10 @@
 	}
 
 	function inTimetable(sectionCode: string): boolean {
-		return [...getEffectiveCoursesList($batchCourses), ...$selectedCourses]
-			.some((c) => c.courseCode === sectionCode);
+		return [
+			...getEffectiveCoursesList($batchCourses),
+			...getEffectiveCoursesList($selectedCourses),
+		].some((c) => c.courseCode === sectionCode);
 	}
 
 	// Sections of this course the user already has — those are fixed
@@ -1126,14 +1196,9 @@
 		});
 	});
 
-	// One entry per added section (a section can span several rows)
-	let uniqueSelected = $derived(
-		[
-			...new Map(
-				$selectedCourses.map((c) => [c.courseCode, c] as const),
-			).values(),
-		],
-	);
+	// One entry per added section (a section can span several rows), with any
+	// swap applied — same shape the batch list uses
+	let uniqueSelected = $derived(getUniqueDisplayCourses($selectedCourses));
 
 	// Track which course is showing swap dropdown
 	let showingSwapFor = $state<string | null>(null);
@@ -1264,6 +1329,8 @@
 	);
 </script>
 
+
+<svelte:window onclick={handleBatchClick} />
 
 {#snippet courseCard(item: {
 	base: string;
@@ -1400,7 +1467,9 @@
 					}}
 				>
 					{#each batchInputs as input, i}
-						{@const suggestions = getSuggestionsFor(input)}
+						{@const suggestions = dismissedSuggestions.includes(i)
+							? []
+							: getSuggestionsFor(input)}
 						{@const isValid = getAllBatches().includes(
 							input.trim().toUpperCase(),
 						)}
@@ -1414,7 +1483,20 @@
 									class:valid={isValid}
 									placeholder="e.g. ECE2YR, ECE21"
 									bind:value={batchInputs[i]}
-									oninput={() => (batchError = "")}
+									oninput={() => {
+										batchError = "";
+										reopenSuggestions(i);
+									}}
+									onkeydown={(e) => {
+										// Enter puts the list away first, so a
+										// valid code isn't buried under it
+										if (
+											e.key === "Enter" &&
+											suggestions.length > 0 &&
+											dismissSuggestions(i)
+										)
+											e.preventDefault();
+									}}
 									autocomplete="off"
 								/>
 								{#if suggestions.length > 0}
@@ -1571,6 +1653,12 @@
 						onclick={() => ((listSearch = ""), (showCCCList = true))}
 						title="View all CCC courses">CCC List</button
 					>
+					<a
+						href="/changes"
+						class="btn secondary"
+						title="What the university has changed since the first timetable"
+						>Revisions</a
+					>
 					<button class="btn" onclick={reset}>Reset</button>
 					<button
 						class="btn keyboard-help-btn"
@@ -1692,6 +1780,12 @@
 															>
 														{/if}
 													</span>
+													<span class="block-time"
+														>{block.course
+															.startTime}–{block
+															.course
+															.endTime}</span
+													>
 													<span class="block-name"
 														>{block.course
 															.courseName}</span
@@ -1977,19 +2071,62 @@
 								>({uniqueSelected.length})</span
 							>
 						</h3>
-						{#each uniqueSelected as course}
-							<div class="list-item added">
-								<div>
-									<span class="mono"
-										>{course.courseCode.split(
-											"-",
-										)[0]}{#if getComponentType(course.component)}
-											<span class="comp-label"
-												>({getComponentType(
-													course.component,
-												)})</span
-											>{/if}</span
-									>
+					<div class="courses-grid">
+						{#each uniqueSelected as { original: originalCourse, effective: course, isSwapped }}
+							{@const alternatives =
+								getAlternativeComponents(originalCourse)}
+							<div
+								class="list-item added clickable"
+								class:swapped={isSwapped}
+								onclick={() => openCourseDetails(course)}
+								role="button"
+								tabindex="0"
+								onkeydown={(e) =>
+									e.key === "Enter" && openCourseDetails(course)}
+								title="Click for details"
+							>
+								<div class="course-main-info">
+									<div class="course-header-row">
+										<span class="mono"
+											>{course.courseCode.split(
+												"-",
+											)[0]}{#if getComponentType(course.component)}
+												<span class="comp-label"
+													>({getComponentType(
+														course.component,
+													)})</span
+												>{/if}
+											<span class="info-hint">ⓘ</span></span
+										>
+										<div class="header-right-group">
+											{#if alternatives.length > 0}
+												<button
+													class="swap-btn"
+													onclick={(e) => {
+														e.stopPropagation();
+														toggleSwapDropdown(
+															originalCourse.courseCode,
+														);
+													}}
+													title="Change section ({alternatives.length} alternatives)"
+												>
+													⇄ {getSection(course)}
+												</button>
+											{:else}
+												<span class="slot-label"
+													>{getSection(course)}</span
+												>
+											{/if}
+											<button
+												class="remove-btn"
+												title="Remove this course"
+												onclick={(e) => {
+													e.stopPropagation();
+													removeCourse(originalCourse);
+												}}>×</button
+											>
+										</div>
+									</div>
 									<span class="item-name"
 										>{course.courseName}</span
 									>
@@ -2005,13 +2142,81 @@
 										<span class="muted small">{meeting}</span>
 									{/each}
 								</div>
-								<button
-									class="btn small"
-									onclick={() => removeCourse(course)}
-									>×</button
-								>
+
+								{#if showingSwapFor === originalCourse.courseCode && alternatives.length > 0}
+									<div class="swap-dropdown">
+										<div class="swap-header">
+											Change {getComponentType(
+												course.component,
+											) || "Section"}:
+										</div>
+										{#each alternatives as alt}
+											{@const conflicts = getConflicts(
+												alt,
+												getEffectiveCoursesList(
+													$batchCourses,
+												),
+												getEffectiveCoursesList(
+													$selectedCourses.filter(
+														(c) =>
+															c.courseCode !==
+															originalCourse.courseCode,
+													),
+												),
+											)}
+											<button
+												class="swap-option"
+												class:has-conflict={conflicts.length >
+													0}
+												class:is-current={alt.courseCode ===
+													course.courseCode}
+												onclick={(e) => {
+													e.stopPropagation();
+													if (
+														alt.courseCode ===
+														course.courseCode
+													)
+														return;
+													swapComponent(
+														originalCourse.courseCode,
+														alt.courseCode,
+													);
+													showingSwapFor = null;
+												}}
+												disabled={conflicts.length > 0}
+											>
+												<span class="swap-slot">
+													{getSection(alt)}
+													{#if alt.courseCode === course.courseCode}
+														<span class="current-badge"
+															>(Current)</span
+														>
+													{/if}
+												</span>
+												<span class="swap-time"
+													>{alt.day}
+													{alt.startTime}-{alt.endTime}</span
+												>
+												<span class="swap-room"
+													>{alt.room}</span
+												>
+												{#if conflicts.length > 0}
+													<span class="swap-conflict">
+														⚠ Conflicts with: {conflicts
+															.map(
+																(c) =>
+																	`${c.courseCode.split("-")[0]}${getComponentType(c.component) ? ` (${getComponentType(c.component)})` : ""}`,
+															)
+															.join(", ")}
+													</span>
+												{/if}
+											</button>
+										{/each}
+									</div>
+								{/if}
 							</div>
 						{/each}
+						</div>
 					</div>
 				{/if}
 			</section>
@@ -2761,7 +2966,7 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		background: #000;
+		background: var(--bg);
 		color: #fff;
 		font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	}
@@ -2831,7 +3036,7 @@
 		top: 100%;
 		left: 0;
 		right: 0;
-		background: #0a0a0a;
+		background: var(--bg-card);
 		border: 1px solid #222;
 		border-radius: 6px;
 		margin-top: 4px;
@@ -3199,6 +3404,7 @@
 	.course-block:hover .block-name,
 	.course-block:hover .block-code,
 	.course-block:hover .block-type,
+	.course-block:hover .block-time,
 	.course-block:hover .block-room {
 		white-space: normal;
 		overflow: visible;
@@ -3220,6 +3426,13 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.block-time {
+		font-family: "SF Mono", monospace;
+		font-size: 0.6rem;
+		color: #777;
+		white-space: nowrap;
 	}
 
 	.block-name {
@@ -3265,7 +3478,7 @@
 		flex-direction: column;
 		gap: 2px;
 		padding: 0.6rem 0.75rem;
-		background: #0a0a0a;
+		background: var(--bg-card);
 		border: 1px solid #151515;
 		border-radius: 6px;
 		margin-bottom: 0.5rem;
@@ -3284,9 +3497,6 @@
 	}
 
 	.list-item.added {
-		flex-direction: row;
-		justify-content: space-between;
-		align-items: flex-start;
 		border-left: 2px solid #333;
 	}
 
@@ -3427,7 +3637,7 @@
 	.input {
 		width: 100%;
 		padding: 0.55rem 0.7rem;
-		background: #0a0a0a;
+		background: var(--bg-card);
 		border: 1px solid #222;
 		border-radius: 6px;
 		color: #fff;

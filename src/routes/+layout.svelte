@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head>
-	<meta name="theme-color" content="#000000" />
+	<meta name="theme-color" content="#08080a" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link
 		rel="preconnect"
@@ -32,7 +32,8 @@
 					href="https://github.com/rohitjg13"
 					target="_blank"
 					rel="noopener noreferrer">Rohit J G</a
-				> under the Academic Committee
+				>
+				under the Academic Committee · <a href="/credits">Credits</a>
 			</p>
 		{:else}
 			<p>
@@ -41,6 +42,8 @@
 					target="_blank"
 					rel="noopener noreferrer">Rohit J G</a
 				>
+				(Secretary of IT)
+				with the Academic Committee · <a href="/credits">Credits</a>
 			</p>
 		{/if}
 	</footer>
