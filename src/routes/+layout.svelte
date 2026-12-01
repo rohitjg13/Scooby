@@ -1,5 +1,6 @@
 <script lang="ts">
 	import "../app.css";
+	import { page } from "$app/state";
 	let { children } = $props();
 </script>
 
@@ -20,13 +21,28 @@
 <div class="app-container">
 	{@render children()}
 	<footer class="footer">
-		<p>
-			Built and Maintained by <a
-				href="https://github.com/rohitjg13"
-				target="_blank"
-				rel="noopener noreferrer">Rohit J G</a
-			>
-		</p>
+		{#if page.url.pathname.startsWith("/grade-pred")}
+			<p>
+				Built by <a
+					href="https://github.com/pakhi-10"
+					target="_blank"
+					rel="noopener noreferrer">Pakhi Sinha</a
+				>
+				and <a
+					href="https://github.com/rohitjg13"
+					target="_blank"
+					rel="noopener noreferrer">Rohit J G</a
+				> under the Academic Committee
+			</p>
+		{:else}
+			<p>
+				Built and Maintained by <a
+					href="https://github.com/rohitjg13"
+					target="_blank"
+					rel="noopener noreferrer">Rohit J G</a
+				>
+			</p>
+		{/if}
 	</footer>
 </div>
 
