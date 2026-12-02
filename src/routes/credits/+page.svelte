@@ -60,7 +60,7 @@
 
 			<article class="card member">
 				<p class="tag">Made the Grade Predictor</p>
-				<h2>Pakhi Sinha</h2>
+				<h2>Pakhi Pragya Sinha</h2>
 				<p class="role">Technical team · Academic Committee</p>
 				<p class="blurb">Worked on the Grade Predictor.</p>
 			</article>

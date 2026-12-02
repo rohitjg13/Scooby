@@ -26,7 +26,7 @@
 				Built by <a
 					href="https://github.com/pakhi-10"
 					target="_blank"
-					rel="noopener noreferrer">Pakhi Sinha</a
+					rel="noopener noreferrer">Pakhi Pragya Sinha</a
 				>
 				and <a
 					href="https://github.com/rohitjg13"
