@@ -771,9 +771,19 @@
 			flex: 1 0 100%;
 		}
 
+		/* min-width: 0 stops the select from sizing itself to its longest
+		   option ("Z · In Progress …") and pushing the page sideways */
 		.grade {
 			width: auto;
-			flex: 1 0 7rem;
+			min-width: 0;
+			flex: 1 1 7rem;
+		}
+
+		/* under 16px, iOS zooms the page in when the field is tapped */
+		.c-name,
+		.grade,
+		.cr-input {
+			font-size: 16px;
 		}
 
 		.actions {
