@@ -46,6 +46,7 @@ assert.deepStrictEqual(rows('BIO1002-LEC1').map((c) => c.day), ['Tue', 'Thu']);
 // every scheduled row starts before it ends, AM/PM slips included
 assert.ok(spring.every((c) => !c.startTime || !c.endTime || timeToMins(c.startTime!) < timeToMins(c.endTime!)), 'start after end');
 assert.equal(rows('ART342-PRAC1')[0].startTime, '3:30 PM'); // sheet says 3:30 AM
+assert.equal(rows('MAT424-LEC1')[0].endTime, '10:00 AM'); // sheet says 10:00 PM
 // faculty without ERP ids or line breaks
 assert.equal(rows('BIO1003-LEC1')[0].faculty, 'Ashutosh Singh');
 

@@ -204,13 +204,15 @@ function daysOf(raw: string): string[] {
 }
 
 // The draft has a few AM/PM slips: "3:30 AM"–"4:00 PM", "11:00 AM"–"12:30 AM",
-// "9:00 PM"–"11:00 AM". No class starts before 8 AM, so an earlier time is the
-// afternoon one; a start still after its end got PM by mistake.
+// "9:00 PM"–"11:00 AM", "9:00 AM"–"10:00 PM". No class starts before 8 AM, so
+// an earlier time is the afternoon one; a start still after its end got PM by
+// mistake; and no class runs past 6 hours, so a longer one's end did.
 function fixTimes(startRaw: string, endRaw: string): [string, string] {
     if (!startRaw || !endRaw) return [clock(startRaw), clock(endRaw)];
     const daytime = (m: number) => (m < 8 * 60 ? m + 12 * 60 : m);
     let start = daytime(timeToMinutes(startRaw));
-    const end = daytime(timeToMinutes(endRaw));
+    let end = daytime(timeToMinutes(endRaw));
     if (start >= end && start >= 12 * 60) start -= 12 * 60;
+    if (end - start > 6 * 60 && end - 12 * 60 > start) end -= 12 * 60;
     return [minutesToTime(start), minutesToTime(end)];
 }
