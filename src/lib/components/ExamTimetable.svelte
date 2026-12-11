@@ -78,7 +78,9 @@
 
 		// Batch courses aren't saved by the timetable manager, they're derived
 		// from the course sheet, so we need it too. Optional: import just won't show.
-		const coursesReq = fetch("/api/timetable?v=2")
+		// These are the Monsoon end-sems, so it's the Monsoon sheet and the
+		// Monsoon picks, not the Spring timetable the planner now shows.
+		const coursesReq = fetch("/api/timetable?v=2&semester=monsoon26")
 			.then((r) => r.json())
 			.then((d) => (d.courses ?? []) as Course[])
 			.catch(() => [] as Course[]);
@@ -92,7 +94,7 @@
 				error = data.error;
 			} else {
 				allExams = data.exams;
-				const codes = myCourseCodes(await coursesReq, readSavedTimetable(localStorage));
+				const codes = myCourseCodes(await coursesReq, readSavedTimetable(localStorage, "monsoon26r21"));
 				timetableExams = examsForCodes(timetableCodes(codes), allExams);
 				importOpen = importOffer.length > 0;
 			}

@@ -182,6 +182,11 @@
 
 <main class="home">
 	<header class="hero">
+		<a class="notice" href="/collision-checker">
+			<span class="notice-dot" aria-hidden="true"></span>
+			Spring 2027 timetable is here!
+			<span class="notice-arrow" aria-hidden="true">→</span>
+		</a>
 		<p class="eyebrow">University Toolkit</p>
 		<h1>Scooby</h1>
 		<p class="tagline">
@@ -371,6 +376,59 @@
 		z-index: 1;
 		text-align: center;
 		margin-bottom: 3.5rem;
+	}
+
+	/* New-semester notice, links to the planner */
+	.notice {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 1.5rem;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--bg-card);
+		color: var(--text-secondary);
+		font-size: 0.78rem;
+		text-decoration: none;
+		transition:
+			border-color 0.15s,
+			color 0.15s;
+	}
+
+	.notice:hover {
+		border-color: var(--border-hover);
+		color: var(--text);
+	}
+
+	.notice-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--text);
+		animation: notice-pulse 2s ease-in-out infinite;
+	}
+
+	.notice-arrow {
+		color: var(--text-muted);
+		transition: transform 0.15s;
+	}
+
+	.notice:hover .notice-arrow {
+		transform: translateX(2px);
+		color: var(--text);
+	}
+
+	@keyframes notice-pulse {
+		50% {
+			opacity: 0.35;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.notice-dot {
+			animation: none;
+		}
 	}
 
 	.eyebrow {

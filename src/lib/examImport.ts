@@ -44,8 +44,9 @@ export function examsForCodes(courses: string[][], exams: Exam[]): Exam[] {
 	return out;
 }
 
-// Reads the timetable manager's keys from localStorage, whatever its STORE_VERSION.
-export function readSavedTimetable(storage: Storage): SavedTimetable {
+// Reads the timetable manager's keys from localStorage: those of the given
+// STORE_VERSION, or whichever version is there when none is given.
+export function readSavedTimetable(storage: Storage, version?: string): SavedTimetable {
 	const get = <T>(key: string | undefined, fallback: T): T => {
 		try {
 			const raw = key ? storage.getItem(key) : null;
@@ -55,7 +56,8 @@ export function readSavedTimetable(storage: Storage): SavedTimetable {
 		}
 	};
 	const keys = Object.keys(storage);
-	const versioned = (suffix: string) => keys.find((k) => k.startsWith("scooby_") && k.endsWith(`_${suffix}`) && k !== "scooby_batches_kept");
+	const prefix = version ? `scooby_${version}_` : "scooby_";
+	const versioned = (suffix: string) => keys.find((k) => k.startsWith(prefix) && k.endsWith(`_${suffix}`) && k !== "scooby_batches_kept");
 	return {
 		batches: get("scooby_batches_kept", []),
 		selected: get(versioned("selected"), []),
