@@ -1,7 +1,7 @@
 // Runnable self-check for importing timetable picks into the exam page.
 //   node scripts/examImport.check.ts
 import assert from "node:assert";
-import { myCourseCodes, timetableCodes, examsForCodes } from "../src/lib/examImport.ts";
+import { myCourseCodes, timetableCodes, examsForCodes, readSavedTimetable } from "../src/lib/examImport.ts";
 import type { Course, Exam } from "../src/lib/types.ts";
 
 const ex = (courseCode: string, slot: "morning" | "afternoon" = "morning"): Exam =>
@@ -39,4 +39,14 @@ assert.deepStrictEqual(
 	examsForCodes(timetableCodes(codes), exams).map((e) => e.courseCode),
 	["CHY1011", "FAC1006-ECE301"]
 );
+// Two semesters' picks side by side: a version reads only its own
+const store = {
+	scooby_batches_kept: '["ECE31"]',
+	scooby_spring27r1_selected: '[{"courseCode":"NEW1-LEC1"}]',
+	scooby_monsoon26r21_selected: '[{"courseCode":"OLD1-LEC1"}]',
+} as Record<string, string>;
+const storage = { ...store, getItem: (k: string) => store[k] ?? null } as unknown as Storage;
+assert.deepStrictEqual(readSavedTimetable(storage, "monsoon26r21").selected, [{ courseCode: "OLD1-LEC1" }]);
+assert.deepStrictEqual(readSavedTimetable(storage, "spring27r1").selected, [{ courseCode: "NEW1-LEC1" }]);
+assert.deepStrictEqual(readSavedTimetable(storage, "monsoon26r21").batches, ["ECE31"]);
 console.log("examImport ok");

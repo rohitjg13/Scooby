@@ -306,7 +306,10 @@
 	// much that saved codes are meaningless (a new semester) — a routine
 	// timetable update is handled by re-resolving picks against the new rows
 	// after the fetch below, so nobody gets sent back to the batch screen.
-	const STORE_VERSION = "monsoon26r21";
+	const STORE_VERSION = "spring27r1";
+	// Last semester's picks are kept, not swept: the exam page still reads
+	// them to import Monsoon end-sems. Drop this once it moves to Spring.
+	const PREVIOUS_VERSION = "monsoon26r21";
 	const key = (name: string) => `scooby_${STORE_VERSION}_${name}`;
 	// Your batch is who you are, not what you picked, so it lives outside the
 	// version and survives every bump.
@@ -347,7 +350,8 @@
 					k.startsWith("scooby_") &&
 					k !== BATCH_KEY &&
 					k !== NOBATCH_KEY &&
-					!k.startsWith(`scooby_${STORE_VERSION}_`)
+					!k.startsWith(`scooby_${STORE_VERSION}_`) &&
+					!k.startsWith(`scooby_${PREVIOUS_VERSION}_`)
 				)
 					localStorage.removeItem(k);
 

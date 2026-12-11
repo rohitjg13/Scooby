@@ -31,15 +31,21 @@ npm run dev
 
 Timetable data is bundled from `src/lib/data/`, not fetched at runtime:
 
-- `tt.json` — the timetable, served by `/api/timetable`. If absent, the API
-  falls back to the `.xlsx` in the same folder.
+- `Spring 2027 Timetable-draft.xlsx` — the current timetable (the ERP
+  export), served by `/api/timetable`. `parseExcelFile` reads either this
+  layout or the Monsoon 2026 one, told apart by the header row.
+- `tt.json` — the Monsoon 2026 timetable, still served at
+  `/api/timetable?semester=monsoon26` for the exam page's end-sem import.
 - `mid-sem-2026-spring/*.xlsx` — exam timetable, served by `/api/midsem`.
 - `ttchanges.json` — baked revision history for `/changes`.
 - `clubs.json` — generated from `static/data/Recruitment_Forms.xlsx`.
 - `*calendar*.pdf` — the academic calendar. Parsed at build time (the page is
   prerendered), so nothing runs pdfjs in production.
 
-To update the timetable, drop in a new `tt.json` (or spreadsheet) and rebuild.
+To update the timetable, replace the spreadsheet (update the filename in
+`src/routes/api/timetable/+server.ts` if it changes) and rebuild. For a new
+semester, also bump `STORE_VERSION` in `CollisionChecker.svelte` so last
+semester's saved picks don't carry over.
 
 For a new academic calendar, drop the PDF into the same folder — the newest
 filename wins, and the month columns, row bands and colour legend all come out

@@ -1,8 +1,8 @@
-// Run: npx vite-node scripts/parseExcel.check.ts
+// Run: node scripts/parseExcel.check.ts
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
-import { parseExcelFile } from '../src/lib/parseExcel';
-import { offeredTo } from '../src/lib/types';
+import { parseExcelFile } from '../src/lib/parseExcel.ts';
+import { isMajorElective, offeredTo } from '../src/lib/types.ts';
 
 const buf = readFileSync('src/lib/data/Monsoon 2026 Timetable-final.xlsx');
 const courses = parseExcelFile(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
@@ -31,4 +31,42 @@ assert.ok(offeredTo(elective, ['BIO3YR']) && offeredTo(elective, ['BIO4YR']));
 
 assert.ok(!courses.some((c) => c.term === 'Both half'), '"Both half" not normalised');
 
-console.log(`ok — ${courses.length} rows`);
+console.log(`ok — Monsoon 2026: ${courses.length} rows`);
+
+// --- Spring 2027 draft, the ERP export layout ---
+const sbuf = readFileSync('src/lib/data/Spring 2027 Timetable-draft.xlsx');
+const spring = parseExcelFile(sbuf.buffer.slice(sbuf.byteOffset, sbuf.byteOffset + sbuf.byteLength));
+const rows = (code: string) => spring.filter((c) => c.courseCode === code);
+
+assert.ok(spring.length > 1000, `too few rows: ${spring.length}`);
+assert.ok(spring.every((c) => !c.startTime || /^\d{1,2}:\d{2} (AM|PM)$/.test(c.startTime)), 'unformatted start times');
+
+// "TTh" splits into one row per day
+assert.deepStrictEqual(rows('BIO1002-LEC1').map((c) => c.day), ['Tue', 'Thu']);
+// every scheduled row starts before it ends, AM/PM slips included
+assert.ok(spring.every((c) => !c.startTime || !c.endTime || timeToMins(c.startTime!) < timeToMins(c.endTime!)), 'start after end');
+assert.equal(rows('ART342-PRAC1')[0].startTime, '3:30 PM'); // sheet says 3:30 AM
+// faculty without ERP ids or line breaks
+assert.equal(rows('BIO1003-LEC1')[0].faculty, 'Ashutosh Singh');
+
+// blocks reach their own block and their programme, not the next block
+const lab = rows('BIO1003-PRAC1')[0];
+assert.ok(offeredTo(lab, ['BIO11']) && offeredTo(lab, ['BIO1YR']) && !offeredTo(lab, ['BIO12']));
+// the sheet's BS-BUSS1YR is the BSB1YR student group
+assert.ok(rows('ASU-LEC1').length && offeredTo(rows('ASU-LEC1')[0], ['BSB1YR']));
+// the codeless row under it is its tutorial
+assert.equal(rows('ASU-TUT1')[0]?.courseName, 'Introduction to Sociology');
+// backlog courses are opt-in, not on every ECE3YR timetable
+assert.ok(!offeredTo(rows('ECE203-LEC1')[0], ['ECE3YR']));
+// UWEs and CCCs name no batch; electives stay electives
+assert.ok(spring.filter((c) => /^(UWE|CCC)$/.test(c.courseType ?? '')).every((c) => c.major === ''));
+assert.ok(isMajorElective(rows('BIO1002-LEC1')[0]) === false && rows('BIO1002-LEC1')[0].courseType === 'Major');
+// "ISM101 cross-list with DOM2001 L2" keeps a code with no stray "-"
+assert.ok(rows('ISM101-LEC1').length > 0);
+
+console.log(`ok — Spring 2027: ${spring.length} rows`);
+
+function timeToMins(t: string) {
+	const [, h, m, p] = t.match(/(\d+):(\d+) (AM|PM)/)!;
+	return ((+h % 12) + (p === 'PM' ? 12 : 0)) * 60 + +m;
+}
