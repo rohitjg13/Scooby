@@ -5,6 +5,47 @@
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
+	<script>
+		// New semester, clean slate: the first visit after RESET changes
+		// wipes everything this site keeps on the device (saved data,
+		// session data, cookies, Cache Storage, service workers), once.
+		// Runs before the app so no page restores data first, and before
+		// gtag so analytics starts afresh. Bump RESET to do it again.
+		// The marker key must not start with "scooby_": the planner sweeps those.
+		(function () {
+			var RESET = "spring27";
+			var MARK = "site_reset";
+			try {
+				if (localStorage.getItem(MARK) === RESET) return;
+				localStorage.clear();
+				sessionStorage.clear();
+				// A cookie only goes when expired with its own domain, so try
+				// the bare host and every parent (_ga sits on the parent domain).
+				var parts = location.hostname.split(".");
+				var domains = [""];
+				for (var i = 0; i < parts.length - 1; i++)
+					domains.push("; domain=." + parts.slice(i).join("."));
+				document.cookie.split(";").forEach(function (c) {
+					var name = c.split("=")[0].trim();
+					if (!name) return;
+					domains.forEach(function (d) {
+						document.cookie = name + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/" + d;
+					});
+				});
+				if (window.caches)
+					caches.keys().then(function (keys) {
+						keys.forEach(function (k) { caches.delete(k); });
+					});
+				if (navigator.serviceWorker)
+					navigator.serviceWorker.getRegistrations().then(function (regs) {
+						regs.forEach(function (r) { r.unregister(); });
+					});
+				localStorage.setItem(MARK, RESET);
+			} catch (e) {
+				// storage blocked (private mode etc.): nothing saved to reset
+			}
+		})();
+	</script>
 	<!-- Google tag (gtag.js) -->
 	<script async src="https://www.googletagmanager.com/gtag/js?id=G-TNKV3Z810Z"></script>
 	<script>

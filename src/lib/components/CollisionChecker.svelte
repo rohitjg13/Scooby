@@ -306,13 +306,12 @@
 	// much that saved codes are meaningless (a new semester) — a routine
 	// timetable update is handled by re-resolving picks against the new rows
 	// after the fetch below, so nobody gets sent back to the batch screen.
+	// A new semester also wipes the device (RESET in src/app.html), since
+	// blocks change every semester; this version only covers revisions.
 	const STORE_VERSION = "spring27r1";
-	// Last semester's picks are kept, not swept: the exam page still reads
-	// them to import Monsoon end-sems. Drop this once it moves to Spring.
-	const PREVIOUS_VERSION = "monsoon26r21";
 	const key = (name: string) => `scooby_${STORE_VERSION}_${name}`;
-	// Your batch is who you are, not what you picked, so it lives outside the
-	// version and survives every bump.
+	// Your batch doesn't change with a revision of the sheet, so it lives
+	// outside the version and survives a bump within the semester.
 	const BATCH_KEY = "scooby_batches_kept";
 	const NOBATCH_KEY = "scooby_nobatch_kept";
 
@@ -325,21 +324,8 @@
 
 		// Restore state from localStorage
 		try {
-			// Batch first: it may still be under an older version's key, so
-			// pick up whatever the last visit wrote before the sweep below
-			// throws that version away.
-			const fromAnyVersion = (suffix: string) => {
-				const k = Object.keys(localStorage).find(
-					(k) =>
-						k.startsWith("scooby_monsoon") &&
-						k.endsWith(`_${suffix}`),
-				);
-				return k ? localStorage.getItem(k) : null;
-			};
-			const savedBatches =
-				localStorage.getItem(BATCH_KEY) ?? fromAnyVersion("batches");
-			const savedNobatch =
-				localStorage.getItem(NOBATCH_KEY) ?? fromAnyVersion("nobatch");
+			const savedBatches = localStorage.getItem(BATCH_KEY);
+			const savedNobatch = localStorage.getItem(NOBATCH_KEY);
 
 			// Every other version's picks are last semester's codes, gone from
 			// this sheet, so drop them rather than restoring a timetable of
@@ -350,8 +336,7 @@
 					k.startsWith("scooby_") &&
 					k !== BATCH_KEY &&
 					k !== NOBATCH_KEY &&
-					!k.startsWith(`scooby_${STORE_VERSION}_`) &&
-					!k.startsWith(`scooby_${PREVIOUS_VERSION}_`)
+					!k.startsWith(`scooby_${STORE_VERSION}_`)
 				)
 					localStorage.removeItem(k);
 

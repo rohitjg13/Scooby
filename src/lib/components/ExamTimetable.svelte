@@ -94,7 +94,11 @@
 				error = data.error;
 			} else {
 				allExams = data.exams;
-				const codes = myCourseCodes(await coursesReq, readSavedTimetable(localStorage, "monsoon26r21"));
+				// Hand-picked Monsoon courses only, never the saved batch: since
+				// the semester reset (src/app.html) any saved batch is a Spring
+				// block, and blocks change between semesters.
+				const saved = readSavedTimetable(localStorage, "monsoon26r21");
+				const codes = myCourseCodes(await coursesReq, { ...saved, batches: [] });
 				timetableExams = examsForCodes(timetableCodes(codes), allExams);
 				importOpen = importOffer.length > 0;
 			}
