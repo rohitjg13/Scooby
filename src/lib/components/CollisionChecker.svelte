@@ -1437,6 +1437,14 @@
 	</div>
 {/snippet}
 
+<!-- Which timetable this is. Update the text when the final sheet lands. -->
+{#snippet announcement()}
+	<p class="announcement">
+		<span class="announcement-dot" aria-hidden="true"></span>
+		Scooby is updated with the latest Spring 2027 draft timetable
+	</p>
+{/snippet}
+
 <main class="main">
 	{#if loading}
 		<div class="center">
@@ -1454,6 +1462,7 @@
 		<div class="center">
 			<div class="batch-form">
 				<h1>Scooby</h1>
+				{@render announcement()}
 				<p class="muted">Enter your batch code(s)</p>
 				<div class="batch-tip">
 					<span class="tip-icon">💡</span>
@@ -1555,6 +1564,7 @@
 		</div>
 	{:else}
 		<div class="app">
+			{@render announcement()}
 			<!-- Header -->
 			<header class="header">
 				<div class="header-left">
@@ -4034,6 +4044,34 @@
 		}
 	}
 	/* Batch Tip */
+	.announcement {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0 0 1rem;
+		padding: 0.35rem 0.75rem;
+		border: 1px solid var(--border);
+		/* not a pill: it wraps to two lines in the narrow batch form */
+		border-radius: var(--radius-sm);
+		background: var(--bg-card);
+		color: var(--text-secondary);
+		font-size: 0.75rem;
+		line-height: 1.4;
+		text-align: left;
+	}
+
+	.batch-form .announcement {
+		margin: 0.5rem 0 1rem;
+	}
+
+	.announcement-dot {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--text);
+	}
+
 	.batch-tip {
 		background: rgba(255, 255, 255, 0.05);
 		border-left: 2px solid #aaa;
