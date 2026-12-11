@@ -89,9 +89,31 @@ function erpRows(rows: Row[]): Course[] {
         if (code && type && !typeOf.has(code)) typeOf.set(code, type);
     }
 
+    // A lecture can be shared between a core course and its old code's
+    // backlog: "ECE2009/ECE303" LEC1 lists ECE2YR ECE3YR ECE4YR as Major,
+    // while a separate ECE303 row lists the same programmes as a Backlog
+    // Course. A programme named in such a backlog row only repeats the
+    // course, so it is not put on its timetable, unless it has block sections
+    // of its own (ECE21..ECE25 have the PRACs, so it is ECE2YR's core).
+    const backlogFor = new Map<string, Set<string>>(); // alias -> programmes
+    const ownBlocksOf = new Map<string, Set<string>>(); // alias -> programmes
+    for (const row of rows) {
+        const aliases = aliasesOf(get(row, 'Course Code'));
+        const codes = batchCodesOf(get(row, 'Major'));
+        const into = (m: Map<string, Set<string>>, values: string[]) => {
+            for (const a of aliases) for (const v of values) (m.get(a) ?? m.set(a, new Set()).get(a)!).add(v);
+        };
+        if (/backlog/i.test(get(row, 'Type'))) into(backlogFor, codes.filter((c) => c.endsWith('YR')));
+        else into(ownBlocksOf, codes.filter((c) => !c.endsWith('YR')).map(programmeOf).filter(Boolean));
+    }
+    const onlyRepeating = (aliases: string[], programme: string) =>
+        aliases.some((a) => backlogFor.get(a)?.has(programme)) &&
+        !aliases.some((a) => ownBlocksOf.get(a)?.has(programme));
+
     const out: Course[] = [];
     let prev = { code: '', name: '' };
     for (const row of rows) {
+        const aliases = aliasesOf(get(row, 'Course Code'));
         let code = courseCodeOf(get(row, 'Course Code'));
         let name = get(row, 'Course Name');
         const section = get(row, 'Component').toUpperCase(); // "LEC1"
@@ -108,10 +130,10 @@ function erpRows(rows: Row[]): Course[] {
         // Batch codes as written: "CSD11 MED11", "ECO3YR/ENF3YR",
         // "For BMS3YR & BMS4YR Backlog". UWE and CCC carry no digits, so
         // they name nobody and stay opt-in.
-        const codes = (majorCol.match(/[A-Z]+(?:-[A-Z]+)?\d+(?:YR)?/g) ?? []).map(groupCode);
+        const codes = batchCodesOf(majorCol);
         // Backlog courses are for the few repeating them, not the whole
         // programme they list, so they are found by search like a UWE.
-        const listed = /backlog/i.test(type) ? [] : codes;
+        const listed = /backlog/i.test(type) ? [] : codes.filter((c) => !onlyRepeating(aliases, c));
         const blocks = listed.filter((c) => !c.endsWith('YR'));
         // A block is in its programme: a row for CSD21 is a CSD2YR row too,
         // for someone who only gave their programme.
@@ -150,6 +172,13 @@ function erpRows(rows: Row[]): Course[] {
 // "ISM101 cross-list with DOM2001 L2" -> "ISM101": the code is the first word,
 // and a "-" anywhere in it would be read as the section separator.
 const courseCodeOf = (raw: string) => (raw.split(' ')[0] ?? '').toUpperCase();
+
+// "ECE2009/ECE303" -> ["ECE2009", "ECE303"]
+const aliasesOf = (raw: string) => courseCodeOf(raw).split('/').filter(Boolean);
+
+// "CSD11 MED11", "ECO3YR/ENF3YR", "For BMS3YR & BMS4YR Backlog" -> the codes
+const batchCodesOf = (raw: string) =>
+    (raw.toUpperCase().match(/[A-Z]+(?:-[A-Z]+)?\d+(?:YR)?/g) ?? []).map(groupCode);
 
 // The timetable writes two programmes the long way the student groups don't:
 // "BS-BUSS1YR" is the BSB1YR group, "BS-CS2YR" BSC2YR.

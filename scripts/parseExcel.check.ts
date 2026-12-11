@@ -58,6 +58,11 @@ assert.ok(rows('ASU-LEC1').length && offeredTo(rows('ASU-LEC1')[0], ['BSB1YR']))
 assert.equal(rows('ASU-TUT1')[0]?.courseName, 'Introduction to Sociology');
 // backlog courses are opt-in, not on every ECE3YR timetable
 assert.ok(!offeredTo(rows('ECE203-LEC1')[0], ['ECE3YR']));
+// a lecture shared with its old code's backlog: core for ECE2YR, not for
+// the ECE3YR/ECE4YR students the sheet also lists it as a backlog for
+const coa = rows('ECE2009/ECE303-LEC1')[0];
+assert.ok(offeredTo(coa, ['ECE21']) && offeredTo(coa, ['ECE2YR']));
+assert.ok(!offeredTo(coa, ['ECE33']) && !offeredTo(coa, ['ECE3YR']) && !offeredTo(coa, ['ECE4YR']));
 // UWEs and CCCs name no batch; electives stay electives
 assert.ok(spring.filter((c) => /^(UWE|CCC)$/.test(c.courseType ?? '')).every((c) => c.major === ''));
 assert.ok(isMajorElective(rows('BIO1002-LEC1')[0]) === false && rows('BIO1002-LEC1')[0].courseType === 'Major');
