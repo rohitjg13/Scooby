@@ -1854,8 +1854,11 @@
 				<div class="list-box">
 					<h3>
 						Your Courses <span class="muted"
-							>({getEffectiveCoursesList($batchCourses)
-								.length})</span
+							>({new Set(
+								getEffectiveCoursesList($batchCourses).map(
+									(c) => c.courseCode,
+								),
+							).size})</span
 						>
 					</h3>
 					<div class="courses-grid">
