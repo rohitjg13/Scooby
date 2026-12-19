@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
 	import CourseCard from './CourseCard.svelte';
-	import { createEmptyCourse, type Course } from '$lib/grade';
+	import { createEmptyCourse, migrateLegacyFuture, type Course } from '$lib/grade';
 	import { studentTotalPct } from '$lib/gradeCalculations';
 	import { generateId } from '$lib/id';
 
@@ -24,7 +24,11 @@
 			try {
 				const raw = localStorage.getItem(STORAGE_KEY);
 				if (raw) {
-					courses = JSON.parse(raw) as Course[];
+					// Old saves flagged whole components as future; convert to per-attempt flags.
+					courses = (JSON.parse(raw) as Course[]).map((c) => ({
+						...c,
+						components: migrateLegacyFuture(c.components)
+					}));
 				}
 			} catch (e) {
 				console.error('Grade Predictor: failed to load saved courses', e);
@@ -66,6 +70,9 @@
 		<p class="eyebrow">Grades</p>
 		<h1>Grade Predictor</h1>
 		<p class="tagline">Predict your grade and keep track of your progress in a course.</p>
+		<p class="disclaimer" role="note">
+			<strong>Disclaimer:</strong> This tool provides an estimated view of your course and class standing. Results are unofficial and may differ from your final grades. Please refer to your institution's official results. We are not responsible for decisions or disputes arising from these estimates.
+		</p>
 	</header>
 
 	<section class="courses-grid" aria-label="Courses">
@@ -99,7 +106,7 @@
 						<span class="tile-name">{course.name || 'Untitled course'}</span>
 						<span class="tile-bottom">
 							{#if course.components.length > 0}
-								<span class="tile-total">{studentTotalPct(course.components.filter((c) => !c.isFuture)).toFixed(1)}%</span>
+								<span class="tile-total">{studentTotalPct(course.components).toFixed(1)}%</span>
 							{:else}
 								<span class="tile-total-placeholder">No components yet</span>
 							{/if}
@@ -180,6 +187,18 @@
 		color: var(--text-secondary, #9ca3af);
 		font-size: 1.05rem;
 		line-height: 1.5;
+	}
+
+	.disclaimer {
+		margin: 1.25rem auto 0;
+		max-width: 150ch;
+		padding: 0.6rem 0.9rem;
+		/* border: 1px dashed rgba(10, 132, 255, 0.5); */
+		border-radius: 10px;
+		font-family: var(--font-mono, monospace);
+		font-size: 0.7rem;
+		line-height: 1.5;
+		color: var(--text-muted, #9ca3af);
 	}
 
 	/* Fixed 3-per-row grid that spans the full width of the container.

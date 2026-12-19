@@ -1,7 +1,7 @@
 // src/lib/gradeCalculations.ts
 
-import type { Course, GradedComponent } from '$lib/grade';
-import { needsBestOf } from '$lib/grade';
+import type { GradedComponent } from '$lib/grade';
+import { needsBestOf, componentName, attemptLabel } from '$lib/grade';
 
 type ScoreField = 'student' | 'classAvg';
 
@@ -33,10 +33,7 @@ function iterationPct(
 }
 
 /** Averages the top `bestOfCount` attempt percentages (or all of them if bestOfCount is unset). */
-function averageOfBestAttempts(
-	component: GradedComponent,
-	field: ScoreField
-): number {
+function averageOfBestAttempts(component: GradedComponent, field: ScoreField): number {
 	const allPcts = component.iterations.map((it) => iterationPct(it, field));
 	const sorted = [...allPcts].sort((a, b) => b - a);
 	const count =
@@ -49,10 +46,9 @@ function averageOfBestAttempts(
 }
 
 /**
- * Scores a single component:
- * - Non best-of types, or best-of types with no "out of" filled in -> plain single-entry score.
- * - Best-of type with exactly 1 attempt -> invalid (temporary: needs at least 2 to average).
- * - Best-of type with 2+ attempts -> average of the top `bestOfCount` attempt percentages.
+ * Scores a single component as if every attempt were graded (ignores future flags):
+ * - Best-of type with no "out of" filled in -> plain single-entry score.
+ * - Otherwise -> average of the top `bestOfCount` attempt percentages.
  */
 export function computeComponentScore(
 	component: GradedComponent,
@@ -69,27 +65,82 @@ export function computeComponentScore(
 	return { valid: true, pctValue: averageOfBestAttempts(component, field), note: null };
 }
 
-/** Overall weighted total % for the student, across all components. Invalid components contribute 0. */
+// ---------------------------------------------------------------------------
+// Slots. A component counts its best `k` attempts, each worth weightage / k.
+// A future attempt takes up one of those k slots, so it is worth the same as
+// a graded one; the graded attempts fill whatever slots are left.
+
+function slotInfo(c: GradedComponent) {
+	const n = c.iterations.length;
+	const bestCount = c.bestOfCount && c.bestOfCount > 0 ? c.bestOfCount : n;
+	const k = Math.max(1, Math.min(bestCount, Math.max(n, 1)));
+	const f = c.iterations.filter((it) => it.isFuture).length;
+	const futureSlots = Math.min(f, k);
+	return { k, f, futureSlots, gradedSlots: k - futureSlots };
+}
+
+/** Grade-% points earned so far by a component's non-future attempts. */
+function componentPoints(c: GradedComponent, field: ScoreField): number {
+	const { k, gradedSlots } = slotInfo(c);
+	const w = Number(c.weightage) || 0;
+	const top = c.iterations
+		.filter((it) => !it.isFuture)
+		.map((it) => iterationPct(it, field))
+		.sort((a, b) => b - a)
+		.slice(0, gradedSlots);
+	return (w / k) * (top.reduce((sum, v) => sum + v, 0) / 100);
+}
+
+/** Overall weighted total % for the student, from attempts that are not in the future. */
 export function studentTotalPct(components: GradedComponent[]): number {
-	return components.reduce((sum, c) => {
-		const score = computeComponentScore(c, 'student');
-		if (!score.valid) return sum;
-		return sum + score.pctValue * ((Number(c.weightage) || 0) / 100);
-	}, 0);
+	return components.reduce((sum, c) => sum + componentPoints(c, 'student'), 0);
 }
 
 /** Overall weighted total % for the estimated class average (relative mode only). */
 export function classAvgTotalPct(components: GradedComponent[]): number {
+	return components.reduce((sum, c) => sum + componentPoints(c, 'classAvg'), 0);
+}
+
+/** How much of the grade is already decided by non-future attempts. */
+export function gradedSlotWeight(components: GradedComponent[]): number {
 	return components.reduce((sum, c) => {
-		const score = computeComponentScore(c, 'classAvg');
-		if (!score.valid) return sum;
-		return sum + score.pctValue * ((Number(c.weightage) || 0) / 100);
+		const { k, gradedSlots } = slotInfo(c);
+		return sum + ((Number(c.weightage) || 0) / k) * gradedSlots;
 	}, 0);
 }
 
+export interface FutureSlot {
+	/** The iteration id. */
+	id: string;
+	component: GradedComponent;
+	/** Human label, e.g. "quiz 2" (or just the component name if it has one attempt). */
+	label: string;
+	/** Grade-% this attempt is worth if it's scored 100%. */
+	weight: number;
+}
+
+/** One entry per future attempt, in component order. */
+export function futureSlotsOf(components: GradedComponent[]): FutureSlot[] {
+	return components.flatMap((c) => {
+		const { k, f, futureSlots } = slotInfo(c);
+		if (f === 0) return [];
+		const w = Number(c.weightage) || 0;
+		const each = (w * futureSlots) / (k * f);
+		const name = componentName(c);
+		return c.iterations
+			.map((it, i) => ({ it, i }))
+			.filter(({ it }) => it.isFuture)
+			.map(({ it, i }) => ({
+				id: it.id,
+				component: c,
+				label: c.iterations.length > 1 ? attemptLabel(name, i + 1) : name,
+				weight: each
+			}));
+	});
+}
 
 // ---------------------------------------------------------------------------
-// Future-component planner: one slider per Future component, each the % the
+// Future-attempt planner: one slider per future attempt, each the % the
 // student plans to score in it. Contribution to the final grade = weight * % / 100.
 
 export interface PlanSlider {

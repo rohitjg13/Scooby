@@ -10,8 +10,10 @@
         resetToSingleIteration,
         normalizeIterationOrders,
         setIterationOrder,
-        // renumberOrders,
-        // setComponentOrder,
+        isComponentFuture,
+        setComponentFuture,
+        setIterationFuture,
+        migrateLegacyFuture,
         type Course,
         type GradedComponent
     } from '$lib/grade';
@@ -20,6 +22,8 @@
         totalWeightage,
         studentTotalPct,
         classAvgTotalPct,
+        gradedSlotWeight,
+        futureSlotsOf,
         rebalancePlan,
         sliderRange,
         projectedTotal,
@@ -30,7 +34,11 @@
 
     export let course: Course;
     export let onRemove: (id: string) => void = () => {};
-        // Cleans up saved courses from before `order`/`targetPct` existed.
+
+    // Cleans up saved courses from before `order`/`targetPct` existed, and
+    // converts the old component-level Future flag into per-attempt flags.
+    // Runs at init (before the planner reads saved values below).
+    course.components = normalizeIterationOrders(migrateLegacyFuture(course.components));
 
     onMount(() => {
         if (typeof course.targetPct !== 'number' || course.targetPct < 0) course.targetPct = 0;
@@ -77,11 +85,17 @@
         }
     }
 
-	function onFutureChange() {
-        course.components = normalizeIterationOrders(course.components);
+    // Header checkbox: flips every attempt of the component at once.
+    function onComponentFutureChange(comp: GradedComponent, checked: boolean) {
+        replaceComponent(setComponentFuture(comp, checked));
     }
 
-		function markError(
+    // Per-attempt checkbox (only shown when a component has several attempts).
+    function onIterationFutureChange(comp: GradedComponent, iterationId: string, checked: boolean) {
+        replaceComponent(setIterationFuture(comp, iterationId, checked));
+    }
+
+	function markError(
 		obtained: number | null,
 		total: number | null,
 		who: string,
@@ -142,27 +156,33 @@
     }
 
     $: weightSum = totalWeightage(course.components);
-    // Future components have no marks yet, so they never count toward totals.
-    $: gradedComponents = course.components.filter((c) => !c.isFuture);
-    $: futureComponents = course.components.filter((c) => c.isFuture);
-    $: studentTotal = studentTotalPct(gradedComponents);
-    $: classAvgTotal = course.mode === 'relative' ? classAvgTotalPct(gradedComponents) : null;
+    // Totals only count attempts that already have marks; future attempts are skipped.
+    $: studentTotal = studentTotalPct(course.components);
+    $: classAvgTotal = course.mode === 'relative' ? classAvgTotalPct(course.components) : null;
+
+    // One slot per future attempt (the only marks still up for grabs).
+    $: slots = futureSlotsOf(course.components);
+    $: slotById = Object.fromEntries(slots.map((s) => [s.id, s]));
 
     // Target gap: points still needed, and the average % that means across
-    // the components marked Future (the only marks still up for grabs).
+    // the future attempts.
     $: target = Math.min(100, course.targetPct || 0);
-    $: futureWeight = totalWeightage(futureComponents);
+    $: futureWeight = slots.reduce((sum, s) => sum + s.weight, 0);
     $: pointsNeeded = target - studentTotal;
     $: avgNeeded = futureWeight > 0 ? (pointsNeeded / futureWeight) * 100 : null;
-    $: futureNames = futureComponents.map(componentName).join(', ');
+    $: futureNames = slots.map((s) => s.label).join(', ');
 
-    // What-if planner: a slider per Future component (the % you plan to score).
-    // Edited as local maps for simple bindings; mirrored into the course so it's saved.
+    // What-if planner: a slider per future attempt (the % you plan to score).
+    // Edited as local maps (keyed by iteration id) for simple bindings;
+    // mirrored into the course so it's saved.
     let plan: Record<string, number> = Object.fromEntries(
-        course.components.filter((c) => c.plannedPct != null).map((c) => [c.id, c.plannedPct as number])
+        course.components
+            .flatMap((c) => c.iterations)
+            .filter((it) => it.isFuture && it.plannedPct != null)
+            .map((it) => [it.id, it.plannedPct as number])
     );
     let locks: Record<string, boolean> = Object.fromEntries(
-        course.components.map((c) => [c.id, !!c.planLocked])
+        course.components.flatMap((c) => c.iterations).map((it) => [it.id, !!it.planLocked])
     );
     let targetLocked = course.targetLocked ?? true;
 
@@ -171,37 +191,39 @@
     $: persistPlan(plan, locks, targetLocked);
     function persistPlan(p: typeof plan, l: typeof locks, tl: boolean) {
         for (const c of course.components) {
-            c.plannedPct = c.isFuture ? p[c.id] : undefined;
-            c.planLocked = c.isFuture && l[c.id] ? true : undefined;
+            for (const it of c.iterations) {
+                it.plannedPct = it.isFuture ? p[it.id] : undefined;
+                it.planLocked = it.isFuture && l[it.id] ? true : undefined;
+            }
         }
         course.targetLocked = tl;
         course = course;
     }
     // With a locked target, sliders must keep adding up to it; otherwise they move freely.
     $: planning = targetLocked && target > 0;
-    $: gradedWeight = totalWeightage(gradedComponents);
+    $: gradedWeight = gradedSlotWeight(course.components);
     // No target: start every slider at the average you've scored so far.
     $: defaultPct = gradedWeight > 0 ? Math.min(100, (studentTotal / gradedWeight) * 100) : 0;
-    $: sliders = futureComponents.map(
-        (c): PlanSlider => ({
-            id: c.id,
-            weight: Number(c.weightage) || 0,
-            value: plan[c.id] ?? defaultPct,
-            locked: !!locks[c.id]
+    $: sliders = slots.map(
+        (s): PlanSlider => ({
+            id: s.id,
+            weight: s.weight,
+            value: plan[s.id] ?? defaultPct,
+            locked: !!locks[s.id]
         })
     );
     $: projected = projectedTotal(studentTotal, sliders);
 
-    // Re-split whenever the target, marks or Future components change.
-    $: planKey = JSON.stringify(futureComponents.map((c) => [c.id, c.weightage]));
+    // Re-split whenever the target, marks or future attempts change.
+    $: planKey = JSON.stringify(slots.map((s) => [s.id, s.weight]));
     $: planKey, planning, pointsNeeded, defaultPct, resetPlan();
     function resetPlan() {
-        const base = futureComponents.map(
-            (c): PlanSlider => ({
-                id: c.id,
-                weight: Number(c.weightage) || 0,
-                value: plan[c.id] ?? defaultPct,
-                locked: !!locks[c.id]
+        const base = slots.map(
+            (s): PlanSlider => ({
+                id: s.id,
+                weight: s.weight,
+                value: plan[s.id] ?? defaultPct,
+                locked: !!locks[s.id]
             })
         );
         // Keep saved/current positions if they still add up to the target.
@@ -234,16 +256,22 @@
             id
         );
     }
-        // Every individual mark from non-future components, in the student-chosen order.
+
+    // Every individual mark that isn't in the future, in the student-chosen order.
     $: orderedMarks = course.components
-        .filter((c) => !c.isFuture)
         .flatMap((c) =>
-            c.iterations.map((it, i) => ({
-                order: it.order ?? Number.MAX_SAFE_INTEGER,
-                label: c.iterations.length > 1 ? attemptLabel(componentName(c), i + 1) : componentName(c),
-                student: pct(it.studentObtained, it.studentTotal),
-                classAvg: pct(it.classAvgObtained, it.classAvgTotal)
-            }))
+            c.iterations
+                .map((it, i) => ({ it, i, c }))
+                .filter(({ it }) => !it.isFuture)
+                .map(({ it, i, c }) => ({
+                    order: it.order ?? Number.MAX_SAFE_INTEGER,
+                    label:
+                        c.iterations.length > 1
+                            ? attemptLabel(componentName(c), i + 1)
+                            : componentName(c),
+                    student: pct(it.studentObtained, it.studentTotal),
+                    classAvg: pct(it.classAvgObtained, it.classAvgTotal)
+                }))
         )
         .sort((a, b) => a.order - b.order);
 
@@ -296,7 +324,7 @@
                 bind:value={course.targetPct}
             />
             <span class="slash">%</span>
-            {#if futureComponents.length > 0}
+            {#if slots.length > 0}
                 <label class="lock-check" title="Keep the Future sliders adding up to your target">
                     <input type="checkbox" bind:checked={targetLocked} />
                     Lock target
@@ -310,6 +338,10 @@
 
     {#each course.components as comp (comp.id)}
         {@const weightErr = weightageError(comp.weightage)}
+        {@const multi = comp.iterations.length > 1}
+        {@const allFuture = isComponentFuture(comp)}
+        {@const someFuture = comp.iterations.some((i) => i.isFuture)}
+        {@const hasGraded = comp.iterations.some((i) => !i.isFuture)}
 		<div class="component-block">
             <div class="comp-top">
                 <div class="comp-top-left">
@@ -346,25 +378,18 @@
 					/>
                 </div>
 
-                <label class="future-checkbox">
-                    <input type="checkbox" bind:checked={comp.isFuture} on:change={onFutureChange} />
+                <label
+                    class="future-checkbox"
+                    title={multi ? 'Marks every attempt as future (or not) at once' : ''}
+                >
+                    <input
+                        type="checkbox"
+                        checked={allFuture}
+                        indeterminate={someFuture && !allFuture}
+                        on:change={(e) => onComponentFutureChange(comp, e.currentTarget.checked)}
+                    />
                     Future component
                 </label>
-
-                <!--
-                <div class="order-field">
-                    <span class="field-label">Order</span>
-                    <select
-                        class="select order-select"
-                        value={comp.order}
-                        on:change={(e) => onOrderChange(comp, Number(e.currentTarget.value))}
-                    >
-                        {#each course.components.map((_, idx) => idx + 1) as n}
-                            <option value={n}>{n}</option>
-                        {/each}
-                    </select>
-                </div>
-                -->
 
                 <button
                     class="delete-btn icon-only"
@@ -377,147 +402,176 @@
             </div>
 
 			{#if weightErr}<p class="field-error">{weightErr}</p>{/if}
-            {#if !comp.isFuture}
-            	{#if needsBestOf(comp.type)}
-					{@const bestErr = bestOfError(comp.bestOfCount, comp.bestOfTotal)}
-					<div class="best-of-row">
-						<span class="field-label">best</span>
-						<input
-							type="number"
-							min="1"
-							max={comp.bestOfTotal ?? 1}
-							class="mini-input"
-							title={(comp.bestOfTotal ?? 1) > 1 ? '' : 'Raise the second number to add attempts first'}
-							disabled={(comp.bestOfTotal ?? 1) <= 1}
-							class:invalid={bestErr?.field === 'count'}
-							bind:value={comp.bestOfCount}
-							on:input={() => onBestOfChange(comp)}
-						/>
-						<span class="slash">/</span>
-						<input
-							type="number"
-							min="1"
-							max="20"
-							class="mini-input"
-							class:invalid={bestErr?.field === 'total'}
-							bind:value={comp.bestOfTotal}
-							on:input={() => onBestOfTotalChange(comp)}
-						/>
-					</div>
-					{#if bestErr}<p class="field-error best-error">{bestErr.msg}</p>{/if}
-				{/if}
 
-                    <div class="marks-table" class:with-avg={course.mode === 'relative'}>
-                        <div class="marks-header">
-                            <span></span>
-                            <span>Your marks</span>
-                            {#if course.mode === 'relative'}
-                                <span>Estimated class average</span>
-                            {/if}
-                            <span title="When this was graded, relative to your other marks. Sets the order on the progress chart.">Sequence</span>
-                        </div>
+            {#if needsBestOf(comp.type)}
+                {@const bestErr = bestOfError(comp.bestOfCount, comp.bestOfTotal)}
+                <div class="best-of-row">
+                    <span class="field-label">best</span>
+                    <input
+                        type="number"
+                        min="1"
+                        max={comp.bestOfTotal ?? 1}
+                        class="mini-input"
+                        title={(comp.bestOfTotal ?? 1) > 1 ? '' : 'Raise the second number to add attempts first'}
+                        disabled={(comp.bestOfTotal ?? 1) <= 1}
+                        class:invalid={bestErr?.field === 'count'}
+                        bind:value={comp.bestOfCount}
+                        on:input={() => onBestOfChange(comp)}
+                    />
+                    <span class="slash">/</span>
+                    <input
+                        type="number"
+                        min="1"
+                        max="20"
+                        class="mini-input"
+                        class:invalid={bestErr?.field === 'total'}
+                        bind:value={comp.bestOfTotal}
+                        on:input={() => onBestOfTotalChange(comp)}
+                    />
+                </div>
+                {#if bestErr}<p class="field-error best-error">{bestErr.msg}</p>{/if}
+            {/if}
 
-                        {#each comp.iterations as it, i (it.id)}
-							{@const studentErr = markError(it.studentObtained, it.studentTotal, 'Your marks')}
-							{@const avgErr =
-								course.mode === 'relative'
-									? markError(it.classAvgObtained, it.classAvgTotal, 'Class average', false)
-									: null}
-							<div class="marks-row">
-								<span class="marks-label" class:solo={comp.iterations.length <= 1}>
-									{comp.iterations.length > 1 ? attemptLabel(componentName(comp), i + 1) : ''}
-								</span>
-
-								<div class="marks-input">
-									<span class="cell-label">Your marks</span>
-									<input
-										type="number"
-										min="0"
-										class="mini-input"
-										class:invalid={studentErr?.field === 'obtained'}
-										bind:value={it.studentObtained}
-									/>
-									<span class="slash">/</span>
-									<input
-										type="number"
-										min="0"
-										class="mini-input"
-										class:invalid={studentErr?.field === 'total'}
-										bind:value={it.studentTotal}
-										on:input={() => (it.classAvgTotal = it.studentTotal)}
-									/>
-								</div>
-
-								{#if course.mode === 'relative'}
-									<div class="marks-input">
-										<span class="cell-label">Class average</span>
-										<input
-											type="number"
-											min="0"
-											class="mini-input"
-											class:invalid={avgErr?.field === 'obtained'}
-											bind:value={it.classAvgObtained}
-										/>
-										<span class="slash">/</span>
-										<input
-											type="number"
-											min="0"
-											class="mini-input"
-											class:invalid={studentErr?.field === 'total'}
-											bind:value={it.classAvgTotal}
-											on:input={() => (it.studentTotal = it.classAvgTotal)}
-										/>
-									</div>
-								{/if}
-
-								<div class="seq-cell">
-									<span class="cell-label">Sequence</span>
-									<select
-										class="select order-select"
-										aria-label="Sequence"
-										value={it.order}
-										on:change={(e) => onIterationOrderChange(it.id, Number(e.currentTarget.value))}
-									>
-										{#each orderOptions as n}
-											<option value={n}>{n}</option>
-										{/each}
-									</select>
-								</div>
-							</div>
-							{#if studentErr}<p class="field-error marks-error">{studentErr.msg}</p>{/if}
-							{#if avgErr}<p class="field-error marks-error">{avgErr.msg}</p>{/if}
-						{/each}
-                    </div>
-            {:else}
-                {#if !(Number(comp.weightage) > 0)}
-                    <p class="future-note">Set a weightage to plan what to score here.</p>
-                {:else}
-                    {@const [lo, hi] = rangeFor(comp.id)}
-                    {@const pinned = planning && (locks[comp.id] || hi - lo < 0.01)}
-                    {@const value = plan[comp.id] ?? 0}
-                    <div class="plan-row">
-                        <span class="field-label">Plan to score</span>
-                        <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="any"
-                            class="plan-slider"
-                            aria-label="Planned score for {componentName(comp)}"
-                            title={pinned && !locks[comp.id] ? 'Unlock another slider or the target to move this one' : ''}
-                            style="--fill: {value}%"
-                            disabled={pinned}
-                            {value}
-                            on:input={(e) => onSlide(comp.id, e.currentTarget)}
-                        />
-                        <span class="plan-value">{Math.round(value)}%</span>
-                        <label class="lock-check">
-                            <input type="checkbox" bind:checked={locks[comp.id]} />
-                            Lock
-                        </label>
+            <div class="marks-table" class:with-avg={course.mode === 'relative'} class:multi>
+                {#if hasGraded}
+                    <div class="marks-header">
+                        <span></span>
+                        <span>Your marks</span>
+                        {#if course.mode === 'relative'}
+                            <span>Estimated class average</span>
+                        {/if}
+                        <span title="When this was graded, relative to your other marks. Sets the order on the progress chart.">Sequence</span>
+                        {#if multi}<span>Future</span>{/if}
                     </div>
                 {/if}
-            {/if}
+
+                {#each comp.iterations as it, i (it.id)}
+                    {#if it.isFuture}
+                        <!-- Future attempt: a what-if slider instead of marks -->
+                        {@const slot = slotById[it.id]}
+                        <div class="plan-row">
+                            <span class="field-label plan-label">
+                                {multi ? attemptLabel(componentName(comp), i + 1) : 'Plan to score'}
+                            </span>
+                            {#if !slot || !(slot.weight > 0)}
+                                <span class="future-note">Set a weightage to plan what to score here.</span>
+                            {:else}
+                                {@const [lo, hi] = rangeFor(it.id)}
+                                {@const pinned = planning && (locks[it.id] || hi - lo < 0.01)}
+                                {@const value = plan[it.id] ?? 0}
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    step="any"
+                                    class="plan-slider"
+                                    aria-label="Planned score for {slot.label}"
+                                    title={pinned && !locks[it.id] ? 'Unlock another slider or the target to move this one' : ''}
+                                    style="--fill: {value}%"
+                                    disabled={pinned}
+                                    {value}
+                                    on:input={(e) => onSlide(it.id, e.currentTarget)}
+                                />
+                                <span class="plan-value">{Math.round(value)}%</span>
+                                <label class="lock-check">
+                                    <input type="checkbox" bind:checked={locks[it.id]} />
+                                    Lock
+                                </label>
+                            {/if}
+                            {#if multi}
+                                <label class="future-checkbox inline">
+                                    <input
+                                        type="checkbox"
+                                        checked={true}
+                                        on:change={(e) => onIterationFutureChange(comp, it.id, e.currentTarget.checked)}
+                                    />
+                                    Future
+                                </label>
+                            {/if}
+                        </div>
+                    {:else}
+                        {@const studentErr = markError(it.studentObtained, it.studentTotal, 'Your marks')}
+                        {@const avgErr =
+                            course.mode === 'relative'
+                                ? markError(it.classAvgObtained, it.classAvgTotal, 'Class average', false)
+                                : null}
+                        <div class="marks-row">
+                            <span class="marks-label" class:solo={!multi}>
+                                {multi ? attemptLabel(componentName(comp), i + 1) : ''}
+                            </span>
+
+                            <div class="marks-input">
+                                <span class="cell-label">Your marks</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    class="mini-input"
+                                    class:invalid={studentErr?.field === 'obtained'}
+                                    bind:value={it.studentObtained}
+                                />
+                                <span class="slash">/</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    class="mini-input"
+                                    class:invalid={studentErr?.field === 'total'}
+                                    bind:value={it.studentTotal}
+                                    on:input={() => (it.classAvgTotal = it.studentTotal)}
+                                />
+                            </div>
+
+                            {#if course.mode === 'relative'}
+                                <div class="marks-input">
+                                    <span class="cell-label">Class average</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        class="mini-input"
+                                        class:invalid={avgErr?.field === 'obtained'}
+                                        bind:value={it.classAvgObtained}
+                                    />
+                                    <span class="slash">/</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        class="mini-input"
+                                        class:invalid={studentErr?.field === 'total'}
+                                        bind:value={it.classAvgTotal}
+                                        on:input={() => (it.studentTotal = it.classAvgTotal)}
+                                    />
+                                </div>
+                            {/if}
+
+                            <div class="seq-cell">
+                                <span class="cell-label">Sequence</span>
+                                <select
+                                    class="select order-select"
+                                    aria-label="Sequence"
+                                    value={it.order}
+                                    on:change={(e) => onIterationOrderChange(it.id, Number(e.currentTarget.value))}
+                                >
+                                    {#each orderOptions as n}
+                                        <option value={n}>{n}</option>
+                                    {/each}
+                                </select>
+                            </div>
+
+                            {#if multi}
+                                <label class="future-checkbox inline">
+                                    <input
+                                        type="checkbox"
+                                        checked={false}
+                                        on:change={(e) => onIterationFutureChange(comp, it.id, e.currentTarget.checked)}
+                                    />
+                                    Future
+                                </label>
+                            {/if}
+                        </div>
+                        {#if studentErr}<p class="field-error marks-error">{studentErr.msg}</p>{/if}
+                        {#if avgErr}<p class="field-error marks-error">{avgErr.msg}</p>{/if}
+                    {/if}
+                {/each}
+            </div>
         </div>
     {/each}
 
@@ -533,7 +587,7 @@
         <div class="total-box">
             <span class="total-label">Total</span>
             <span class="total-value student">{studentTotal.toFixed(2)}%</span>
-            {#if futureComponents.length > 0 && !planning}
+            {#if slots.length > 0 && !planning}
                 <p class="target-hint">
                     With these planned scores you'd finish at <strong>{projected.toFixed(1)}%</strong>{#if target > 0}
                         {' '}(target {target}%){/if}.
@@ -550,9 +604,9 @@
                         {(studentTotal + futureWeight).toFixed(1)}%.
                     {:else}
                         To reach {target}%, score
-                        {futureComponents.length === 1 ? 'at least' : 'an average of'}
+                        {slots.length === 1 ? 'at least' : 'an average of'}
                         <strong>{Math.ceil(avgNeeded)}%</strong>
-                        {futureComponents.length === 1 ? 'in' : 'across'} {futureNames}.
+                        {slots.length === 1 ? 'in' : 'across'} {futureNames}.
                     {/if}
                 </p>
             {/if}
@@ -695,12 +749,6 @@
 		gap: 0.35rem;
 	}
 
-	/* .order-field {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	} */
-
 	.select.order-select {
 		min-width: 64px;
 		width: 64px;
@@ -770,6 +818,13 @@
 		height: 15px;
 		accent-color: #60a5fa;
 	}
+	/* Per-attempt version: sits inside a row, so no auto margin / bottom padding. */
+	.future-checkbox.inline {
+		margin-left: 0;
+		padding-bottom: 0;
+		font-size: 0.72rem;
+		white-space: nowrap;
+	}
 
 	.best-of-row {
 		display: flex;
@@ -793,7 +848,7 @@
 		font-family: inherit;
 	}
 
-		.mini-input.invalid,
+	.mini-input.invalid,
 	.mini-input.invalid:focus {
 		border-color: #ef4444;
 	}
@@ -814,20 +869,13 @@
 		margin: -1rem 0 1.25rem;
 	}
 
-	/* .note {
-		color: #fbbf24;
-		font-size: 0.8rem;
-		background: #1a1608;
-		border: 1px solid #3a2f0d;
-		border-radius: 8px;
-		padding: 0.55rem 0.8rem;
-		margin: 0;
-	} */
-
 	.plan-row {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
+	}
+	.plan-label {
+		min-width: 110px;
 	}
 	.plan-slider {
 		flex: 1;
@@ -882,6 +930,7 @@
 	}
 
 	.future-note {
+		flex: 1;
 		color: var(--text-muted, #6b7280);
 		font-size: 0.82rem;
 		font-style: italic;
@@ -907,6 +956,12 @@
 	.marks-table.with-avg .marks-header {
 		grid-template-columns: 110px 1fr 1fr 64px;
 	}
+	.marks-table.multi .marks-header {
+		grid-template-columns: 110px 1fr 64px 70px;
+	}
+	.marks-table.multi.with-avg .marks-header {
+		grid-template-columns: 110px 1fr 1fr 64px 70px;
+	}
 
 	.marks-row {
 		display: grid;
@@ -916,6 +971,12 @@
 	}
 	.marks-table.with-avg .marks-row {
 		grid-template-columns: 110px 1fr 1fr 64px;
+	}
+	.marks-table.multi .marks-row {
+		grid-template-columns: 110px 1fr 64px 70px;
+	}
+	.marks-table.multi.with-avg .marks-row {
+		grid-template-columns: 110px 1fr 1fr 64px 70px;
 	}
 
 	.marks-label {
@@ -1083,6 +1144,10 @@
 			margin-left: 0;
 			padding-bottom: 0.55rem;
 		}
+		.future-checkbox.inline {
+			grid-area: auto;
+			padding-bottom: 0;
+		}
 		.comp-top > .delete-btn {
 			grid-area: del;
 			justify-self: end;
@@ -1103,10 +1168,15 @@
 			display: none;
 		}
 		.marks-row,
-		.marks-table.with-avg .marks-row {
+		.marks-table.with-avg .marks-row,
+		.marks-table.multi .marks-row,
+		.marks-table.multi.with-avg .marks-row {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 			gap: 0.6rem 0.75rem;
 			padding-top: 0.5rem;
+		}
+		.marks-row > .future-checkbox {
+			grid-column: 1 / -1;
 		}
 		.marks-label {
 			grid-column: 1 / -1;
@@ -1142,8 +1212,10 @@
 		.plan-row {
 			flex-wrap: wrap;
 			row-gap: 0.4rem;
+			padding-top: 0.5rem;
 		}
-		.plan-row .field-label {
+		.plan-row .field-label,
+		.plan-label {
 			width: 100%;
 		}
 

@@ -46,6 +46,12 @@ export interface MarksIteration {
 	classAvgObtained: number;
 	classAvgTotal: number;
 	order?: number;
+	/** This attempt hasn't happened yet; it gets a what-if slider instead of marks. */
+	isFuture?: boolean;
+	/** Future attempts only: the % the student plans to score (what-if slider). */
+	plannedPct?: number;
+	/** Future attempts only: slider is locked and won't re-balance. */
+	planLocked?: boolean;
 }
 
 export interface GradedComponent {
@@ -55,15 +61,15 @@ export interface GradedComponent {
 	bestOfCount: number | null;
 	bestOfTotal: number | null;
 	iterations: MarksIteration[];
-	isFuture: boolean;
+	/**
+	 * @deprecated Legacy component-level flag. The future flag now lives on each
+	 * iteration; `migrateLegacyFuture` converts old saved data.
+	 */
+	isFuture?: boolean;
 	/** 1-based chronological position of this component, set by the student via the order dropdown. */
 	order: number;
 	/** User-given name, only used when type is 'Other'. */
 	customName?: string;
-	/** Future components only: the % the student plans to score (what-if slider). */
-	plannedPct?: number;
-	/** Future components only: slider is locked and won't re-balance. */
-	planLocked?: boolean;
 }
 
 export interface Course {
@@ -77,13 +83,14 @@ export interface Course {
 	targetLocked?: boolean;
 }
 
-export function createEmptyIteration(id: string): MarksIteration {
+export function createEmptyIteration(id: string, isFuture = false): MarksIteration {
 	return {
 		id,
 		studentObtained: 0,
 		studentTotal: 100,
 		classAvgObtained: 0,
-		classAvgTotal: 100
+		classAvgTotal: 100,
+		isFuture
 	};
 }
 
@@ -95,7 +102,6 @@ export function createEmptyComponent(id: string): GradedComponent {
 		bestOfCount: 1,
 		bestOfTotal: 1,
 		iterations: [createEmptyIteration(`${id}-iter-1`)],
-		isFuture: false,
 		order: 1
 	};
 }
@@ -139,7 +145,11 @@ export function syncComponentIterations(
 
 	if (iterations.length < required) {
 		const toAdd = required - iterations.length;
-		const additions = Array.from({ length: toAdd }, () => createEmptyIteration(makeId()));
+		// If every existing attempt is still in the future, new ones start as future too.
+		const inheritFuture = iterations.length > 0 && iterations.every((it) => it.isFuture);
+		const additions = Array.from({ length: toAdd }, () =>
+			createEmptyIteration(makeId(), inheritFuture)
+		);
 		iterations = [...iterations, ...additions];
 	} else if (iterations.length > required) {
 		iterations = iterations.slice(0, required);
@@ -155,6 +165,57 @@ export function resetToSingleIteration(comp: GradedComponent): GradedComponent {
 		bestOfTotal: null,
 		iterations: comp.iterations.slice(0, 1)
 	};
+}
+
+/** True when the component has attempts and every one of them is still in the future. */
+export function isComponentFuture(comp: Pick<GradedComponent, 'iterations'>): boolean {
+	return comp.iterations.length > 0 && comp.iterations.every((it) => !!it.isFuture);
+}
+
+/** Marks every attempt of a component as future (or not). */
+export function setComponentFuture(comp: GradedComponent, value: boolean): GradedComponent {
+	return { ...comp, iterations: comp.iterations.map((it) => ({ ...it, isFuture: value })) };
+}
+
+/** Marks one attempt of a component as future (or not). */
+export function setIterationFuture(
+	comp: GradedComponent,
+	iterationId: string,
+	value: boolean
+): GradedComponent {
+	return {
+		...comp,
+		iterations: comp.iterations.map((it) =>
+			it.id === iterationId ? { ...it, isFuture: value } : it
+		)
+	};
+}
+
+/**
+ * Converts saved data from before the future flag moved to attempts: a component
+ * marked future becomes "all attempts future", carrying its planned % and lock.
+ */
+export function migrateLegacyFuture(components: GradedComponent[]): GradedComponent[] {
+	return components.map((c) => {
+		const legacy = c as GradedComponent & { plannedPct?: number; planLocked?: boolean };
+		if (legacy.isFuture === undefined && legacy.plannedPct === undefined && legacy.planLocked === undefined) {
+			return c;
+		}
+		const { isFuture, plannedPct, planLocked, ...rest } = legacy;
+		return {
+			...rest,
+			iterations: rest.iterations.map((it) =>
+				isFuture
+					? {
+							...it,
+							isFuture: true,
+							plannedPct: plannedPct ?? it.plannedPct,
+							planLocked: planLocked ? true : it.planLocked
+						}
+					: it
+			)
+		};
+	});
 }
 
 /**
@@ -191,22 +252,22 @@ export function setComponentOrder(
 }
 
 /**
- * Gives every mark entry in non-future components a clean 1..N order.
+ * Gives every mark entry that is not in the future a clean 1..N order.
  * - Entries with no order yet (newly added, or saved before this feature) go to the end,
  *   except when nothing has an order at all (old saved data), in which case the old
  *   component-level order is used as the starting point.
- * - Entries in future components have their order cleared, so they land at the end
- *   once the component is no longer future.
+ * - Future entries have their order cleared, so they land at the end
+ *   once they are no longer future.
  */
 export function normalizeIterationOrders(components: GradedComponent[]): GradedComponent[] {
-	const anyOrdered = components.some(
-		(c) => !c.isFuture && c.iterations.some((it) => typeof it.order === 'number')
+	const anyOrdered = components.some((c) =>
+		c.iterations.some((it) => !it.isFuture && typeof it.order === 'number')
 	);
 
 	const entries: { iterId: string; key: number; seq: number }[] = [];
 	components.forEach((c, ci) => {
-		if (c.isFuture) return;
 		c.iterations.forEach((it, ii) => {
+			if (it.isFuture) return;
 			const key =
 				typeof it.order === 'number'
 					? it.order
@@ -234,21 +295,18 @@ export function setIterationOrder(
 ): GradedComponent[] {
 	let oldOrder: number | undefined;
 	for (const c of components) {
-		if (c.isFuture) continue;
-		const it = c.iterations.find((i) => i.id === iterationId);
+		const it = c.iterations.find((i) => i.id === iterationId && !i.isFuture);
 		if (it) oldOrder = it.order;
 	}
 	if (oldOrder === undefined || oldOrder === newOrder) return components;
 
-	return components.map((c) => {
-		if (c.isFuture) return c;
-		return {
-			...c,
-			iterations: c.iterations.map((it) => {
-				if (it.id === iterationId) return { ...it, order: newOrder };
-				if (it.order === newOrder) return { ...it, order: oldOrder };
-				return it;
-			})
-		};
-	});
+	return components.map((c) => ({
+		...c,
+		iterations: c.iterations.map((it) => {
+			if (it.isFuture) return it;
+			if (it.id === iterationId) return { ...it, order: newOrder };
+			if (it.order === newOrder) return { ...it, order: oldOrder };
+			return it;
+		})
+	}));
 }
