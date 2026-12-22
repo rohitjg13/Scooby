@@ -22,7 +22,7 @@ export function computeSGPA(semester: SemesterEntry, cohort: Cohort): SgpaResult
 	// §3(l), §3(n) — 'I' or 'Z' pauses the semester's SGPA until resolved
 	if (courses.some((c) => c.grade === 'I' || c.grade === 'Z')) return { status: 'pending' };
 
-	// §3(b), §3(d) — operational grades (S/U/AP/AF/TR/R) are excluded entirely,
+	// §3(b), §3(d) — operational grades (P/S/U/AP/AF/TR/R) are excluded entirely,
 	// not weighted at zero
 	const numeric = courses.filter((c) => !isOperationalGrade(c.grade));
 	const totalCredits = numeric.reduce((sum, c) => sum + c.credits, 0);
@@ -56,7 +56,7 @@ export function computeCGPA(semesters: SemesterEntry[], cohort: Cohort): CgpaRes
 	);
 	const cgpa = totalCreditsRegistered ? weighted / totalCreditsRegistered : 0;
 
-	// §9(c) — credits earned: numeric passes (D or above) + credit-only passes (S/AP/TR)
+	// §9(c) — credits earned: numeric passes (D or above) + credit-only passes (P/S/AP/TR)
 	const numericPasses = numeric.filter((c) => isPassingNumericGrade(c.grade, cohort));
 	const creditOnlyPasses = all.filter((c) => CREDIT_ONLY_PASS_GRADES.includes(c.grade as any));
 

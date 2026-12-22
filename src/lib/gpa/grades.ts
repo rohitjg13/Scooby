@@ -40,10 +40,11 @@ export const COHORT_LABELS: Record<Cohort, string> = {
  * These NEVER enter the SGPA or CGPA calculation — not even as a zero.
  * They are filtered out of the formula entirely, not just weighted at 0.
  */
-export const OPERATIONAL_GRADES = ['I', 'R', 'W', 'Z', 'TR', 'AP', 'AF', 'S', 'U'] as const;
+export const OPERATIONAL_GRADES = ['P', 'I', 'R', 'W', 'Z', 'TR', 'AP', 'AF', 'S', 'U'] as const;
 export type OperationalGrade = (typeof OPERATIONAL_GRADES)[number];
 
 export const OPERATIONAL_GRADE_LABELS: Record<OperationalGrade, string> = {
+	P: 'Pass (not in GPA)',
 	I: 'Incomplete',
 	R: 'Result Withheld',
 	W: 'Withdrawn from the Course',
@@ -60,7 +61,7 @@ export const OPERATIONAL_GRADE_LABELS: Record<OperationalGrade, string> = {
  * even though they carry no grade points and don't touch the GPA at all.
  * (AF and the rest of OPERATIONAL_GRADES earn nothing.)
  */
-export const CREDIT_ONLY_PASS_GRADES: OperationalGrade[] = ['S', 'AP', 'TR'];
+export const CREDIT_ONLY_PASS_GRADES: OperationalGrade[] = ['P', 'S', 'AP', 'TR'];
 
 export function gradeOptionsFor(cohort: Cohort): string[] {
 	return [...Object.keys(GRADE_POINTS[cohort]), ...OPERATIONAL_GRADES];
