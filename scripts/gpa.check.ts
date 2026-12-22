@@ -76,6 +76,18 @@ const audit = computeCGPA([sem(["Audit", 3, "AF"], ["Xfer", 3, "TR"], ["Maths", 
 assert.equal(audit.cgpa, 10);
 assert.equal(audit.totalCreditsEarned, 7);
 
+// P leaves both halves of the average, but the credits are still earned
+const withP = sem(["Elective", 3, "P"], ["Maths", 4, "O"], ["Physics", 4, "B"]);
+const pSgpa = computeSGPA(withP, "post2025");
+assert.equal(pSgpa.status === "ok" && pSgpa.value, 8);
+assert.equal(pSgpa.status === "ok" && pSgpa.credits, 8);
+for (const cohort of ["post2025", "pre2025"] as const) {
+	const passed = computeCGPA([sem(["Elective", 3, "P"], ["Maths", 4, "B"])], cohort);
+	assert.equal(passed.cgpa, GRADE_POINTS[cohort].B);
+	assert.equal(passed.totalCreditsRegistered, 4);
+	assert.equal(passed.totalCreditsEarned, 7);
+}
+
 // no courses at all → 0, not NaN
 assert.equal(computeCGPA([], "post2025").cgpa, 0);
 

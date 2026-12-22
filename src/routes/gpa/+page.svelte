@@ -192,7 +192,7 @@
 		{#each scale as [letter, points]}
 			<span class="chip"><b>{letter}</b>{points}</span>
 		{/each}
-		<span class="chip chip-muted">S · AP · TR earn credit, no points</span>
+		<span class="chip chip-muted">P · S · AP · TR earn credit, no points</span>
 	</div>
 
 	<details class="ltp">
@@ -290,7 +290,7 @@
 	{/if}
 
 	<p class="foot">
-		Rows with no course name are ignored. S, U, AP, AF, TR, R, I, Z and W never
+		Rows with no course name are ignored. P, S, U, AP, AF, TR, R, I, Z and W never
 		enter the average — they're left out of the formula rather than counted as
 		zero. Saved in this browser only.
 		<a href="/policy-on-grading-system.pdf" target="_blank" rel="noopener">Grading policy (PDF)</a>
