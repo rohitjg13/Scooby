@@ -44,7 +44,7 @@ export const OPERATIONAL_GRADES = ['P', 'I', 'R', 'W', 'Z', 'TR', 'AP', 'AF', 'S
 export type OperationalGrade = (typeof OPERATIONAL_GRADES)[number];
 
 export const OPERATIONAL_GRADE_LABELS: Record<OperationalGrade, string> = {
-	P: 'Pass (not in GPA)',
+	P: '',
 	I: 'Incomplete',
 	R: 'Result Withheld',
 	W: 'Withdrawn from the Course',

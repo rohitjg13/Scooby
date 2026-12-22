@@ -257,7 +257,7 @@
 						</optgroup>
 						<optgroup label="Other">
 							{#each OPERATIONAL_GRADES as g}
-								<option value={g}>{g} · {OPERATIONAL_GRADE_LABELS[g]}</option>
+								<option value={g}>{OPERATIONAL_GRADE_LABELS[g] ? `${g} · ${OPERATIONAL_GRADE_LABELS[g]}` : g}</option>
 							{/each}
 						</optgroup>
 					</select>
