@@ -11,6 +11,8 @@
 		myElectives,
 	} from "$lib/timetableStore";
 	import { isMajorElective } from "$lib/types";
+	import outlineManifest from "$lib/data/course-outlines.json";
+	import { lookupOutlines } from "$lib/courseOutlines";
 	import type { Group } from "$lib/coursePlanner";
 	import {
 		GROUP_LABEL,
@@ -34,6 +36,11 @@
 	let batchError = $state("");
 	let showDownloadModal = $state(false);
 	let selectedCourseDetails: Course | null = $state(null);
+	// Course outline PDFs for the open course (see scripts/generate-course-outlines.mjs)
+	let outlines = $derived.by(() => {
+		const course = selectedCourseDetails as Course | null;
+		return course ? lookupOutlines(outlineManifest, course.courseCode) : [];
+	});
 	let showKeyboardHelp = $state(false);
 	let onlyFits = $state(false);
 	// Off by default: only courses open to you. Turning it on lets you browse
@@ -2370,6 +2377,22 @@
 							>
 						</div>
 					{/if}
+					{#if outlines.length}
+						<div class="course-modal-item wide">
+							<span class="modal-label">Course outline</span>
+							<div class="outline-links">
+								{#each outlines as o}
+									<a
+										class="btn small outline-link"
+										href={o.href}
+										target="_blank"
+										rel="noopener noreferrer"
+										>{o.label} (PDF) · {o.term}</a
+									>
+								{/each}
+							</div>
+						</div>
+					{/if}
 					<div class="course-modal-item wide">
 						<span class="modal-label">Colour</span>
 						<div class="colour-row">
@@ -4238,6 +4261,16 @@
 	}
 
 	/* A course can list 21 batches — give that the full row */
+	.outline-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.outline-link {
+		text-decoration: none;
+		display: inline-block;
+	}
+
 	.course-modal-item.wide {
 		grid-column: 1 / -1;
 	}
