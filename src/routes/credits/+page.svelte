@@ -64,6 +64,14 @@
 				<p class="role">Technical team · Academic Committee</p>
 				<p class="blurb">Worked on the Grade Predictor.</p>
 			</article>
+
+			<article class="card member">
+				<p class="tag">Added course outlines</p>
+				<h2>Gauri Sunil</h2>
+				<p class="blurb">
+					Linked the course outline PDFs into the Timetable Planner.
+				</p>
+			</article>
 		</div>
 	</article>
 
@@ -175,10 +183,10 @@
 		border-color: var(--bg);
 	}
 
-	/* The other two */
+	/* People in the team box */
 	.pair {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 		gap: 1rem;
 		margin-top: 1rem;
 	}
