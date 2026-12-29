@@ -2380,14 +2380,6 @@
 							>
 						</div>
 					{/if}
-					{#if detailBatches.length}
-						<div class="course-modal-item wide">
-							<span class="modal-label">Runs for</span>
-							<span class="modal-value mono-sm"
-								>{detailBatches.join(", ")}</span
-							>
-						</div>
-					{/if}
 					{#if outlines.length}
 						<div class="course-modal-item wide">
 							<span class="modal-label">Course outline</span>
@@ -2402,6 +2394,14 @@
 									>
 								{/each}
 							</div>
+						</div>
+					{/if}
+					{#if detailBatches.length}
+						<div class="course-modal-item wide">
+							<span class="modal-label">Runs for</span>
+							<span class="modal-value mono-sm"
+								>{detailBatches.join(", ")}</span
+							>
 						</div>
 					{/if}
 					<div class="course-modal-item wide">
