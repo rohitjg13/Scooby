@@ -164,12 +164,23 @@
     $: slots = futureSlotsOf(course.components);
     $: slotById = Object.fromEntries(slots.map((s) => [s.id, s]));
 
-    // Target gap: points still needed, and the average % that means across
+    // Target gap: points still needed, and the % that means in each of
     // the future attempts.
     $: target = Math.min(100, course.targetPct || 0);
-    $: futureWeight = slots.reduce((sum, s) => sum + s.weight, 0);
     $: pointsNeeded = target - studentTotal;
-    $: avgNeeded = futureWeight > 0 ? (pointsNeeded / futureWeight) * 100 : null;
+    // Best possible finish: 100% in every future attempt.
+    $: maxTotal = projectedTotal(
+        course.components,
+        Object.fromEntries(slots.map((s) => [s.id, 100]))
+    );
+    $: canGain = slots.some((s) => s.weight > 0);
+    $: avgNeeded = Object.values(
+        rebalancePlan(
+            course.components,
+            slots.map((s) => ({ id: s.id, value: 0, locked: false })),
+            target
+        )
+    )[0];
     $: futureNames = slots.map((s) => s.label).join(', ');
 
     // What-if planner: a slider per future attempt (the % you plan to score).
@@ -199,46 +210,49 @@
         course.targetLocked = tl;
         course = course;
     }
-    // With a locked target, sliders must keep adding up to it; otherwise they move freely.
-    $: planning = targetLocked && target > 0;
+    // With a locked target, sliders must keep adding up to it; otherwise they
+    // move freely, as they do once the marks so far already reach the target.
+    $: planning = targetLocked && target > 0 && pointsNeeded > 1e-9;
     $: gradedWeight = gradedSlotWeight(course.components);
     // No target: start every slider at the average you've scored so far.
     $: defaultPct = gradedWeight > 0 ? Math.min(100, (studentTotal / gradedWeight) * 100) : 0;
     $: sliders = slots.map(
         (s): PlanSlider => ({
             id: s.id,
-            weight: s.weight,
             value: plan[s.id] ?? defaultPct,
             locked: !!locks[s.id]
         })
     );
-    $: projected = projectedTotal(studentTotal, sliders);
+    $: projected = projectedTotal(course.components, planOf(sliders));
+
+    function planOf(list: PlanSlider[]) {
+        return Object.fromEntries(list.map((s) => [s.id, s.value]));
+    }
 
     // Re-split whenever the target, marks or future attempts change.
     $: planKey = JSON.stringify(slots.map((s) => [s.id, s.weight]));
-    $: planKey, planning, pointsNeeded, defaultPct, resetPlan();
+    $: planKey, planning, target, pointsNeeded, defaultPct, resetPlan();
     function resetPlan() {
         const base = slots.map(
             (s): PlanSlider => ({
                 id: s.id,
-                weight: s.weight,
                 value: plan[s.id] ?? defaultPct,
                 locked: !!locks[s.id]
             })
         );
         // Keep saved/current positions if they still add up to the target.
-        const planned = base.reduce((sum, b) => sum + (b.weight * b.value) / 100, 0);
+        const planned = projectedTotal(course.components, planOf(base));
         const stillAddsUp =
-            base.every((b) => plan[b.id] != null) && Math.abs(planned - pointsNeeded) < 0.01;
+            base.every((b) => plan[b.id] != null) && Math.abs(planned - target) < 0.01;
         plan =
             planning && !stillAddsUp
-                ? rebalancePlan(base, pointsNeeded)
-                : Object.fromEntries(base.map((b) => [b.id, b.value]));
+                ? rebalancePlan(course.components, base, target)
+                : planOf(base);
     }
 
     // Reactive (not a plain function) so the template re-reads ranges when sliders move.
     $: rangeFor = (id: string): [number, number] =>
-        planning ? sliderRange(sliders, pointsNeeded, id) : [0, 100];
+        planning ? sliderRange(course.components, sliders, target, id) : [0, 100];
 
     function onSlide(id: string, input: HTMLInputElement) {
         let value = Number(input.value);
@@ -251,8 +265,9 @@
         value = Math.min(hi, Math.max(lo, value));
         input.value = String(value);
         plan = rebalancePlan(
+            course.components,
             sliders.map((s) => (s.id === id ? { ...s, value } : s)),
-            pointsNeeded,
+            target,
             id
         );
     }
@@ -590,23 +605,23 @@
             {#if slots.length > 0 && !planning}
                 <p class="target-hint">
                     With these planned scores you'd finish at <strong>{projected.toFixed(1)}%</strong>{#if target > 0}
-                        {' '}(target {target}%){/if}.
+                        {' '}({pointsNeeded <= 1e-9 ? `your ${target}% target is already reached` : `target ${target}%`}){/if}.
                 </p>
             {:else if target > 0}
                 <p class="target-hint">
-                    {#if pointsNeeded <= 0}
+                    {#if pointsNeeded <= 1e-9}
                         ✓ {target}% target reached
-                    {:else if avgNeeded === null}
+                    {:else if !canGain}
                         Below your {target}% target. Mark upcoming components as <em>Future</em> to
                         see what you need in them.
-                    {:else if avgNeeded > 100}
+                    {:else if maxTotal < target - 1e-9}
                         {target}% isn't reachable. Even 100% in {futureNames} gets you
-                        {(studentTotal + futureWeight).toFixed(1)}%.
+                        {maxTotal.toFixed(1)}%.
                     {:else}
                         To reach {target}%, score
-                        {slots.length === 1 ? 'at least' : 'an average of'}
-                        <strong>{Math.ceil(avgNeeded)}%</strong>
-                        {slots.length === 1 ? 'in' : 'across'} {futureNames}.
+                        at least
+                        <strong>{Math.ceil(avgNeeded - 1e-6)}%</strong>
+                        {slots.length === 1 ? 'in' : 'in each of'} {futureNames}.
                     {/if}
                 </p>
             {/if}

@@ -1,7 +1,7 @@
 // src/lib/gradeCalculations.ts
 
-import type { GradedComponent } from '$lib/grade';
-import { needsBestOf, componentName, attemptLabel } from '$lib/grade';
+import type { GradedComponent } from './grade.ts';
+import { needsBestOf, componentName, attemptLabel } from './grade.ts';
 
 type ScoreField = 'student' | 'classAvg';
 
@@ -66,132 +66,147 @@ export function computeComponentScore(
 }
 
 // ---------------------------------------------------------------------------
-// Slots. A component counts its best `k` attempts, each worth weightage / k.
-// A future attempt takes up one of those k slots, so it is worth the same as
-// a graded one; the graded attempts fill whatever slots are left.
+// A component counts its best `k` attempts, each worth weightage / k. A future
+// attempt competes for those k places with its planned %, so it only adds
+// points when it beats a mark that would otherwise count.
 
-function slotInfo(c: GradedComponent) {
-	const n = c.iterations.length;
-	const bestCount = c.bestOfCount && c.bestOfCount > 0 ? c.bestOfCount : n;
-	const k = Math.max(1, Math.min(bestCount, Math.max(n, 1)));
-	const f = c.iterations.filter((it) => it.isFuture).length;
-	const futureSlots = Math.min(f, k);
-	return { k, f, futureSlots, gradedSlots: k - futureSlots };
+/** Planned % per future attempt, by iteration id. Missing means 0. */
+export type Plan = Record<string, number>;
+
+function bestCountOf(c: GradedComponent): number {
+	const n = Math.max(c.iterations.length, 1);
+	const count = c.bestOfCount && c.bestOfCount > 0 ? c.bestOfCount : n;
+	return Math.min(count, n);
 }
 
-/** Grade-% points earned so far by a component's non-future attempts. */
-function componentPoints(c: GradedComponent, field: ScoreField): number {
-	const { k, gradedSlots } = slotInfo(c);
-	const w = Number(c.weightage) || 0;
-	const top = c.iterations
-		.filter((it) => !it.isFuture)
-		.map((it) => iterationPct(it, field))
-		.sort((a, b) => b - a)
-		.slice(0, gradedSlots);
-	return (w / k) * (top.reduce((sum, v) => sum + v, 0) / 100);
+function totalPct(components: GradedComponent[], field: ScoreField, plan: Plan): number {
+	return components.reduce((sum, c) => {
+		const k = bestCountOf(c);
+		const best = c.iterations
+			.map((it) => (it.isFuture ? (plan[it.id] ?? 0) : iterationPct(it, field)))
+			.sort((a, b) => b - a)
+			.slice(0, k);
+		const points = best.reduce((s, v) => s + v, 0) / 100;
+		return sum + ((Number(c.weightage) || 0) / k) * points;
+	}, 0);
 }
 
 /** Overall weighted total % for the student, from attempts that are not in the future. */
 export function studentTotalPct(components: GradedComponent[]): number {
-	return components.reduce((sum, c) => sum + componentPoints(c, 'student'), 0);
+	return totalPct(components, 'student', {});
 }
 
 /** Overall weighted total % for the estimated class average (relative mode only). */
 export function classAvgTotalPct(components: GradedComponent[]): number {
-	return components.reduce((sum, c) => sum + componentPoints(c, 'classAvg'), 0);
+	return totalPct(components, 'classAvg', {});
 }
 
-/** How much of the grade is already decided by non-future attempts. */
+/** Final grade if every future attempt goes as planned. */
+export function projectedTotal(components: GradedComponent[], plan: Plan): number {
+	return totalPct(components, 'student', plan);
+}
+
+/** How much of the grade the marks so far are out of. */
 export function gradedSlotWeight(components: GradedComponent[]): number {
 	return components.reduce((sum, c) => {
-		const { k, gradedSlots } = slotInfo(c);
-		return sum + ((Number(c.weightage) || 0) / k) * gradedSlots;
+		const k = bestCountOf(c);
+		const graded = c.iterations.filter((it) => !it.isFuture).length;
+		return sum + ((Number(c.weightage) || 0) / k) * Math.min(k, graded);
 	}, 0);
 }
 
 export interface FutureSlot {
 	/** The iteration id. */
 	id: string;
-	component: GradedComponent;
 	/** Human label, e.g. "quiz 2" (or just the component name if it has one attempt). */
 	label: string;
-	/** Grade-% this attempt is worth if it's scored 100%. */
+	/** Grade-% this attempt is worth if it counts and is scored 100%. */
 	weight: number;
 }
 
 /** One entry per future attempt, in component order. */
 export function futureSlotsOf(components: GradedComponent[]): FutureSlot[] {
-	return components.flatMap((c) => {
-		const { k, f, futureSlots } = slotInfo(c);
-		if (f === 0) return [];
-		const w = Number(c.weightage) || 0;
-		const each = (w * futureSlots) / (k * f);
-		const name = componentName(c);
-		return c.iterations
-			.map((it, i) => ({ it, i }))
-			.filter(({ it }) => it.isFuture)
-			.map(({ it, i }) => ({
-				id: it.id,
-				component: c,
-				label: c.iterations.length > 1 ? attemptLabel(name, i + 1) : name,
-				weight: each
-			}));
-	});
+	return components.flatMap((c) =>
+		c.iterations.flatMap((it, i) =>
+			it.isFuture
+				? [
+						{
+							id: it.id,
+							label:
+								c.iterations.length > 1
+									? attemptLabel(componentName(c), i + 1)
+									: componentName(c),
+							weight: (Number(c.weightage) || 0) / bestCountOf(c)
+						}
+					]
+				: []
+		)
+	);
 }
 
 // ---------------------------------------------------------------------------
 // Future-attempt planner: one slider per future attempt, each the % the
-// student plans to score in it. Contribution to the final grade = weight * % / 100.
+// student plans to score in it. "Best of" makes the total a curve with flat
+// parts rather than a plain sum, but it never goes down as a slider goes up,
+// so the values that hit a target can be found by halving the range.
 
 export interface PlanSlider {
 	id: string;
-	weight: number;
 	value: number;
 	locked: boolean;
 }
 
-const clampPct = (v: number) => Math.min(100, Math.max(0, v));
-const contribution = (s: PlanSlider) => (s.weight * s.value) / 100;
+const EPS = 1e-9;
+
+/** Lowest % from 0 to 100 where `reached` holds (it must stay true above that), or 100. */
+function lowestPct(reached: (pct: number) => boolean): number {
+	if (reached(0)) return 0;
+	let lo = 0;
+	let hi = 100;
+	for (let i = 0; i < 40; i++) {
+		const mid = (lo + hi) / 2;
+		if (reached(mid)) hi = mid;
+		else lo = mid;
+	}
+	return hi;
+}
+
+/** The plan with every slider that isn't locked or `pinnedId` set to `share`. */
+function withShare(sliders: PlanSlider[], share: number, pinnedId?: string): Plan {
+	return Object.fromEntries(
+		sliders.map((s) => [s.id, s.locked || s.id === pinnedId ? s.value : share])
+	);
+}
 
 /**
- * Re-splits `pointsNeeded` (target minus current total, in grade %) across the
- * sliders that are neither locked nor `pinnedId`: they all get the same %,
- * clamped to 0..100. Locked/pinned sliders keep their value.
+ * Sets the sliders that are neither locked nor `pinnedId` to the lowest shared
+ * % that reaches `target` (100 if it can't be reached). The rest keep their value.
  */
 export function rebalancePlan(
+	components: GradedComponent[],
 	sliders: PlanSlider[],
-	pointsNeeded: number,
+	target: number,
 	pinnedId?: string
-): Record<string, number> {
-	const isFixed = (s: PlanSlider) => s.locked || s.id === pinnedId;
-	const fixedPoints = sliders.filter(isFixed).reduce((sum, s) => sum + contribution(s), 0);
-	const free = sliders.filter((s) => !isFixed(s));
-	const freeWeight = free.reduce((sum, s) => sum + s.weight, 0);
-	const share = freeWeight > 0 ? clampPct(((pointsNeeded - fixedPoints) / freeWeight) * 100) : 0;
-	return Object.fromEntries(sliders.map((s) => [s.id, isFixed(s) ? s.value : share]));
+): Plan {
+	const share = lowestPct(
+		(p) => projectedTotal(components, withShare(sliders, p, pinnedId)) >= target - EPS
+	);
+	return withShare(sliders, share, pinnedId);
 }
 
 /**
  * Range slider `id` can move through while the other unlocked sliders can
- * still make up the difference without leaving 0..100.
+ * still land the total on `target` without leaving 0..100.
  */
 export function sliderRange(
+	components: GradedComponent[],
 	sliders: PlanSlider[],
-	pointsNeeded: number,
+	target: number,
 	id: string
 ): [number, number] {
-	const self = sliders.find((s) => s.id === id);
-	if (!self || self.weight <= 0) return [0, 100];
-	const others = sliders.filter((s) => s.id !== id);
-	const lockedPoints = others.filter((s) => s.locked).reduce((sum, s) => sum + contribution(s), 0);
-	const freeWeight = others.filter((s) => !s.locked).reduce((sum, s) => sum + s.weight, 0);
-	const rest = pointsNeeded - lockedPoints; // what self + free others must cover
-	const lo = clampPct(((rest - freeWeight) / self.weight) * 100);
-	const hi = clampPct((rest / self.weight) * 100);
+	const total = (value: number, others: number) =>
+		projectedTotal(components, { ...withShare(sliders, others, id), [id]: value });
+	const lo = lowestPct((v) => total(v, 100) >= target - EPS);
+	const hi = lowestPct((v) => total(v, 0) > target + EPS);
 	return lo <= hi ? [lo, hi] : [hi, hi];
-}
-
-/** Final grade if every slider's plan comes true. */
-export function projectedTotal(currentTotal: number, sliders: PlanSlider[]): number {
-	return currentTotal + sliders.reduce((sum, s) => sum + contribution(s), 0);
 }
