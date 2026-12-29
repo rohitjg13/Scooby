@@ -112,6 +112,7 @@ function erpRows(rows: Row[]): Course[] {
         !aliases.some((a) => ownBlocksOf.get(a)?.has(programme));
 
     const out: Course[] = [];
+    const hoursOf = new Map<string, Record<string, number>>(); // code -> LEC/TUT/PRAC hours
     let prev = { code: '', name: '' };
     for (const row of rows) {
         const aliases = aliasesOf(get(row, 'Course Code'));
@@ -124,6 +125,13 @@ function erpRows(rows: Row[]): Course[] {
         if (!code && !name) ({ code, name } = prev);
         prev = { code, name };
         name = fullTitleOf(aliases.length ? aliases : [code]) ?? name;
+
+        // Each row has only its own component's weekly hours. Sections of one
+        // component are alternatives, so they don't add up.
+        const component = section.replace(/\d+$/, '');
+        const hours = hoursOf.get(code) ?? {};
+        hours[component] = Math.max(hours[component] ?? 0, Number(get(row, 'L/T/P Hour')) || 0);
+        hoursOf.set(code, hours);
 
         const majorCol = get(row, 'Major').toUpperCase();
         const type =
@@ -146,8 +154,7 @@ function erpRows(rows: Row[]): Course[] {
             sno: 0,
             courseCode: `${code}-${section}`,
             courseName: name,
-            // ponytail: L/T/P Hour is contact hours per component, not credits
-            credits: 0,
+            credits: 0, // filled in below, once every component is read
             faculty: facultyOf(row['Faculty'] ?? ''),
             slot: section,
             room: get(row, 'Room'),
@@ -157,7 +164,7 @@ function erpRows(rows: Row[]): Course[] {
             startTime: start,
             endTime: end,
             courseType: type,
-            component: section.replace(/\d+$/, ''),
+            component,
             openAsUWE: get(row, 'Open as UWE').toLowerCase() === 'yes',
             // the export has no term column; every section runs all semester
             term: 'Full semester'
@@ -168,7 +175,16 @@ function erpRows(rows: Row[]): Course[] {
         if (days.length === 0) out.push(base);
         for (const day of days) out.push({ ...base, day });
     }
-    return out;
+    return out.map((c) => ({ ...c, ...creditsFrom(hoursOf.get(c.courseCode.split('-')[0]) ?? {}) }));
+}
+
+// Weekly hours -> L:T:P and credits. Two lab hours make one credit, so LEC 3 +
+// PRAC 2 is 3:0:1, 4 credits. No hours in the sheet -> no L:T:P.
+// ponytail: worked out, not published. Odd lab hours give halves (BIO206 comes
+// out 3.5, really 3); use a real credits column if the sheet ever gets one.
+function creditsFrom({ LEC = 0, TUT = 0, PRAC = 0 }: Record<string, number>) {
+    const credits = LEC + TUT + PRAC / 2;
+    return credits ? { credits, ltp: `${LEC}:${TUT}:${PRAC / 2}` } : { credits: 0 };
 }
 
 // "ISM101 cross-list with DOM2001 L2" -> "ISM101": the code is the first word,

@@ -5,6 +5,7 @@ export interface Course {
     courseCode: string;
     courseName: string;
     credits: number;
+    ltp?: string;       // "3:0:1", whole course; adds up to credits
     faculty: string;
     slot: string;       // Section like LEC1, TUT1, PRAC1
     room: string;

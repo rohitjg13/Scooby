@@ -1359,7 +1359,11 @@
 					<span class="not-uwe-badge">⚠ Not a UWE</span>
 				{/if}
 				{#if sample.credits}
-					<span class="cr-badge">{sample.credits} Cr</span>
+					<span class="cr-badge" title="Credits · L:T:P"
+						>{sample.credits} Cr{sample.ltp
+							? ` · ${sample.ltp}`
+							: ""}</span
+					>
 				{/if}
 				<span class="info-hint">ⓘ</span>
 			</div>
@@ -2249,6 +2253,9 @@
 	{#if selectedCourseDetails}
 		{@const detailBase = getBaseCourseCode(selectedCourseDetails.courseCode)}
 		{@const detailBatches = batchesFor(detailBase)}
+		{@const detailInfo = $allCourses.find(
+			(c) => getBaseCourseCode(c.courseCode) === detailBase,
+		)}
 		<div
 			class="modal-overlay course-details-overlay"
 			onclick={() => (selectedCourseDetails = null)}
@@ -2322,14 +2329,18 @@
 							{/each}
 						</div>
 					</div>
-					{#if selectedCourseDetails.credits && selectedCourseDetails.courseCode
-							.toUpperCase()
-							.startsWith("CCC")}
+					<!-- From the sheet, not the clicked course: one saved in the
+					     browser earlier has no credits on it. -->
+					{#if detailInfo?.credits}
 						<div class="course-modal-item">
 							<span class="modal-label">Credits</span>
-							<span class="modal-value"
-								>{selectedCourseDetails.credits}</span
-							>
+							<span class="modal-value">{detailInfo.credits}</span>
+						</div>
+					{/if}
+					{#if detailInfo?.ltp}
+						<div class="course-modal-item">
+							<span class="modal-label">L:T:P</span>
+							<span class="modal-value">{detailInfo.ltp}</span>
 						</div>
 					{/if}
 					{#if selectedCourseDetails.courseType}

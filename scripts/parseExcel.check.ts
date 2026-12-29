@@ -73,6 +73,14 @@ assert.ok(isMajorElective(rows('BIO1002-LEC1')[0]) === false && rows('BIO1002-LE
 // "ISM101 cross-list with DOM2001 L2" keeps a code with no stray "-"
 assert.ok(rows('ISM101-LEC1').length > 0);
 
+// L:T:P and credits cover the whole course, on every one of its rows
+for (const code of ['ECE2007/ECE207-LEC1', 'ECE2007/ECE207-PRAC1']) {
+	assert.ok(rows(code).length, `${code} missing`);
+	assert.ok(rows(code).every((c) => c.ltp === '3:0:1' && c.credits === 4), `${code} credits`);
+}
+// no hours in the sheet -> nothing to show
+assert.ok(spring.filter((c) => c.courseCode.startsWith('HIS402-')).every((c) => !c.credits && !c.ltp));
+
 console.log(`ok — Spring 2027: ${spring.length} rows`);
 
 function timeToMins(t: string) {
