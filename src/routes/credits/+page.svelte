@@ -75,6 +75,21 @@
 		</div>
 	</article>
 
+	<!-- Students outside the technical team who have helped. -->
+	<article class="card team">
+		<p class="tag">Other contributors</p>
+		<div class="pair">
+			<article class="card member">
+				<p class="tag">Fixed the Attendance Calculator</p>
+				<h2>Manan Raina Kumar</h2>
+				<p class="role">Student</p>
+				<p class="blurb">
+					Fixed a crucial bug in attendance calculator remaining dates.
+				</p>
+			</article>
+		</div>
+	</article>
+
 	<p class="note">
 		Something wrong, or something missing? Take it to the Academic Committee, or
 		open an issue on
@@ -183,7 +198,7 @@
 		border-color: var(--bg);
 	}
 
-	/* People in the team box */
+	/* People in the team and contributors boxes */
 	.pair {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
