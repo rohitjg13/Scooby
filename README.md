@@ -41,6 +41,7 @@ Timetable data is bundled from `src/lib/data/`, not fetched at runtime:
   `/api/timetable?semester=monsoon26` for the exam page's end-sem import.
 - `mid-sem-2026-spring/*.xlsx` — exam timetable, served by `/api/midsem`.
 - `ttchanges.json` — baked revision history for `/changes`.
+- `course-outlines.json` — which Course Outline PDF (in the Course Management SharePoint folder) belongs to which course, per term. The Timetable Planner's course popup links to them; nothing is copied into the repo.
 - `clubs.json` — generated from `static/data/Recruitment_Forms.xlsx`.
 - `*calendar*.pdf` — the academic calendar. Parsed at build time (the page is
   prerendered), so nothing runs pdfjs in production.
@@ -60,6 +61,7 @@ comment a line out once a newer PDF prints it correctly.
 
 ```sh
 npm run gen:clubs   # rebuild clubs.json + extract logos from the workbook
+npm run gen:outlines -- "<local folder of outline PDFs>"   # rebuild course-outlines.json (Node 22.6+)
 npm run gen:og      # regenerate static/og/*.png (needs `brew install librsvg`)
 npm run check       # svelte-check
 node scripts/ttChanges.ts   # rebuild ttchanges.json (needs ../dump/ttdiff.ts)
