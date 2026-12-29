@@ -9,7 +9,7 @@ academic calendar, hostel room swaps — in one SvelteKit app.
 | --- | --- |
 | `/` | Home grid linking to everything below |
 | `/collision-checker` | Timetable Planner: pick your batch, add UWE/CCC/major electives, see clashes. Export as image or `.ics` |
-| `/exam` | Search courses, build a personal mid-sem/end-sem schedule, export image or `.ics` |
+| `/exam` | Search courses, build a personal mid-sem/end-sem schedule, export image or `.ics` (hidden from home grid between exams) |
 | `/room-switch` | Post your hostel room, browse others, connect over WhatsApp (Google sign-in, MongoDB-backed) |
 | `/academic-calendar` | Holidays, exam weeks and add/drop deadlines, parsed straight out of the calendar PDF |
 | `/changes` | Every revision to the published timetable, diffed |

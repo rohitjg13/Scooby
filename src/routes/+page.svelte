@@ -59,14 +59,15 @@
 		// 	icon: "minor",
 		// 	tag: "Academics",
 		// },
-		{
-			title: "Exam Timetable",
-			description:
-				"Search your courses and build your personal end-sem exam schedule. Export it as an image or to your calendar.",
-			href: "/exam",
-			icon: "exam",
-			tag: "Exams",
-		},
+		// Exams are over. /exam still works; uncomment this when the next ones come.
+		// {
+		// 	title: "Exam Timetable",
+		// 	description:
+		// 		"Search your courses and build your personal end-sem exam schedule. Export it as an image or to your calendar.",
+		// 	href: "/exam",
+		// 	icon: "exam",
+		// 	tag: "Exams",
+		// },
 		{
 			title: "GPA Calculator",
 			description:
