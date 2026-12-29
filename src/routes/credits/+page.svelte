@@ -68,6 +68,7 @@
 			<article class="card member">
 				<p class="tag">Added course outlines</p>
 				<h2>Gauri Sunil</h2>
+				<p class="role">Technical team · Academic Committee</p>
 				<p class="blurb">
 					Linked the course outline PDFs into the Timetable Planner.
 				</p>
