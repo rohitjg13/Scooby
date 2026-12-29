@@ -74,13 +74,25 @@ export function termSortKey(label: string): number {
     return year * 10 + rank;
 }
 
+// Courses whose outline is filed under their other code. Each pair was one
+// cross-listed course in a published timetable ("ART202/AMP1001"), but Spring
+// 2027 lists it, or some of its sections, under the first code alone.
+const FILED_UNDER: Record<string, string> = {
+    ART202: 'AMP1001',
+    COM191: 'AMP2004',
+    COM197: 'AMP2006',
+    CCC2202: 'CCC419',
+    CCC2205: 'CCC844',
+    ECE2009: 'ECE303',
+};
+
 // A timetable code is "AMP1001-LEC1", or "ART202/AMP1001-LEC1" when cross-listed.
 // Returns the newest term's outlines for the course, filed under either name.
 export function lookupOutlines(manifest: OutlineManifest, courseCode: string): OutlineLink[] {
     const parts = courseCode.split('-')[0].split('/').map((p) => p.trim().toUpperCase());
     const terms = Object.values(manifest.terms).sort((a, b) => termSortKey(b.label) - termSortKey(a.label));
     for (const term of terms) {
-        const files = unique(parts.flatMap((p) => term.courses[p] ?? []));
+        const files = unique(parts.flatMap((p) => term.courses[p] ?? term.courses[FILED_UNDER[p]] ?? []));
         if (!files.length) continue;
         return files.map((file, i) => ({
             href: sharePointFileUrl(term, file),

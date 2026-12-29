@@ -56,6 +56,7 @@ assert.deepEqual(lookupOutlines(m, "ART202/AMP1001-LEC1").map((l) => l.term), ["
 const bio = lookupOutlines(m, "bio1001-lab2");
 assert.deepEqual(bio.map((l) => [l.label, l.term]), [["Course outline", "Monsoon 2026"]], "falls back to the term that has it");
 assert.equal(bio[0].href, sharePointFileUrl(monsoon, "BIO1001_Monsoon_2026.pdf"));
+assert.equal(lookupOutlines(m, "ART202-LEC1")[0]?.term, "Spring 2027", "outline filed under the course's other code");
 assert.deepEqual(lookupOutlines(m, "ZZZ999"), []);
 assert.deepEqual(lookupOutlines({ terms: {} }, "AMP1001"), []);
 
