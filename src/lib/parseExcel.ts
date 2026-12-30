@@ -154,7 +154,7 @@ function erpRows(rows: Row[]): Course[] {
             sno: 0,
             courseCode: `${code}-${section}`,
             courseName: name,
-            credits: 0, // filled in below, once every component is read
+            credits: 0, // filled in below (not for CCCs), once every component is read
             faculty: facultyOf(row['Faculty'] ?? ''),
             slot: section,
             room: get(row, 'Room'),
@@ -175,7 +175,12 @@ function erpRows(rows: Row[]): Course[] {
         if (days.length === 0) out.push(base);
         for (const day of days) out.push({ ...base, day });
     }
-    return out.map((c) => ({ ...c, ...creditsFrom(hoursOf.get(c.courseCode.split('-')[0]) ?? {}) }));
+    // CCCs show no credits or L:T:P, on purpose.
+    return out.map((c) =>
+        c.courseCode.startsWith('CCC')
+            ? c
+            : { ...c, ...creditsFrom(hoursOf.get(c.courseCode.split('-')[0]) ?? {}) }
+    );
 }
 
 // Weekly hours -> L:T:P and credits. Two lab hours make one credit, so LEC 3 +

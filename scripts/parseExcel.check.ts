@@ -78,6 +78,9 @@ for (const code of ['ECE2007/ECE207-LEC1', 'ECE2007/ECE207-PRAC1']) {
 	assert.ok(rows(code).length, `${code} missing`);
 	assert.ok(rows(code).every((c) => c.ltp === '3:0:1' && c.credits === 4), `${code} credits`);
 }
+// CCCs show neither
+const cccs = spring.filter((c) => c.courseCode.startsWith('CCC'));
+assert.ok(cccs.length > 0 && cccs.every((c) => !c.credits && !c.ltp), 'CCC has credits');
 // no hours in the sheet -> nothing to show
 assert.ok(spring.filter((c) => c.courseCode.startsWith('HIS402-')).every((c) => !c.credits && !c.ltp));
 
